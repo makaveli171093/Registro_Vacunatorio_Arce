@@ -36,16 +36,16 @@ El proyecto está diseñado bajo un enfoque de **Monolito Modular**, separando l
 
 ---
 
-## Aplicaciones Django
+## Aplicaciones y Modelos del Dominio
 
-| Aplicación | Responsabilidad |
-| :--- | :--- |
-| **`apps.core`** | Modelos abstractos compartidos (`TimeStampedModel`), dashboard principal y utilidades generales. |
-| **`apps.accounts`** | Modelo de usuario personalizado, autenticación, control de accesos y permisos. |
-| **`apps.pacientes`** | Gestión básica, identificación, antecedentes e historial clínico de vacunación. |
-| **`apps.vacunacion`** | Módulo central: registro diario de dosis, biológicos aplicados y esquemas de vacunación. |
-| **`apps.reportes`** | Generación de reportes diarios, mensuales, consolidados y exportaciones. |
-| **`apps.auditoria`** | Trazabilidad y seguimiento de operaciones críticas en el sistema. |
+| Aplicación | Modelos | Responsabilidad |
+| :--- | :--- | :--- |
+| **`apps.core`** | `TimeStampedModel` | Modelos abstractos base con auditoría temporal (`created_at`, `updated_at`), dashboard y utilidades compartidas. |
+| **`apps.accounts`** | `User` | Modelo de usuario personalizado que hereda de `AbstractUser`, autenticación y control de accesos. |
+| **`apps.pacientes`** | `Paciente` | Registro e identificación de pacientes, C.I. opcional normalizado (`NULL`), números de celular compartidos y cálculo cronológico dinámico de edad (`paciente.edad_en(fecha)`). |
+| **`apps.vacunacion`** | `Vacuna`, `DosisVacuna`, `GrupoPoblacional` | Catálogo de inmunobiológicos, esquema flexible de dosis por vacuna (`PROTECT` en borrado) y grupos poblacionales/programáticos. |
+| **`apps.reportes`** | *(Estructura preparada)* | Generación de reportes diarios, mensuales, consolidados y exportaciones. |
+| **`apps.auditoria`** | *(Estructura preparada)* | Trazabilidad y seguimiento de operaciones críticas en el sistema. |
 
 ---
 
@@ -107,8 +107,7 @@ ENVIRONMENT=development
 Para inicializar la base de datos con el modelo de usuario personalizado y las tablas base:
 
 ```bash
-python manage.py makemigrations accounts
-python manage.py makemigrations core pacientes vacunacion reportes auditoria
+python manage.py makemigrations accounts pacientes vacunacion
 python manage.py migrate
 ```
 
@@ -143,6 +142,16 @@ python manage.py runserver 0.0.0.0:8000
 
 ---
 
+## Pruebas Automatizadas
+
+Para ejecutar la suite completa de pruebas unitarias:
+
+```bash
+python manage.py test
+```
+
+---
+
 ## Estructura del Proyecto
 
 ```text
@@ -168,18 +177,29 @@ REGISTRO DE VACUNAS/
 ├── apps/
 │   ├── __init__.py
 │   ├── core/
-│   │   ├── models.py
-│   │   ├── views.py
+│   │   ├── models.py                          # TimeStampedModel
+│   │   ├── views.py                           # DashboardView
 │   │   ├── urls.py
 │   │   └── tests.py
 │   ├── accounts/
-│   │   ├── models.py
-│   │   ├── admin.py
-│   │   ├── views.py
+│   │   ├── models.py                          # User(AbstractUser)
+│   │   ├── admin.py                           # CustomUserAdmin
+│   │   ├── views.py                           # UserLoginView, UserLogoutView
 │   │   ├── urls.py
 │   │   └── tests.py
 │   ├── pacientes/
+│   │   ├── models.py                          # Paciente (CI opcional, Celular compartido)
+│   │   ├── admin.py                           # PacienteAdmin
+│   │   ├── services.py                        # EdadPaciente y cálculo cronológico exacto
+│   │   ├── views.py
+│   │   ├── urls.py
+│   │   └── tests.py
 │   ├── vacunacion/
+│   │   ├── models.py                          # Vacuna, DosisVacuna, GrupoPoblacional
+│   │   ├── admin.py                           # VacunaAdmin (Inline Dosis), DosisVacunaAdmin, GrupoPoblacionalAdmin
+│   │   ├── views.py
+│   │   ├── urls.py
+│   │   └── tests.py
 │   ├── reportes/
 │   └── auditoria/
 ├── templates/
@@ -199,3 +219,4 @@ REGISTRO DE VACUNAS/
 └── docs/
     └── ARCHITECTURE.md
 ```
+

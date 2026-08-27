@@ -55,9 +55,29 @@ apps/
 
 ---
 
-## 4. Evolución Futura y Preparación para APIs
+## 4. Diseño del Dominio (Fase 02)
+
+### 4.1 Pacientes
+* **Identificación Opcional y Normalizada (`ci`):** El C.I. es opcional para permitir el registro de recién nacidos y menores de edad. Cuando está ausente se normaliza a `NULL` (`None`), lo que permite que múltiples pacientes sin C.I. coexistan sin colisiones de unicidad en bases de datos relacionales (SQLite / PostgreSQL). Cuando existe un valor real, su unicidad está garantizada por constraint de base de datos.
+* **Celular No Único (`celular`):** Se diseñó explícitamente sin restricción `UNIQUE` para reflejar la realidad del centro de salud, donde padres o tutores comparten su número de contacto para múltiples hijos.
+* **No Persistencia de la Edad (`fecha_nacimiento` vs. `edad_en`):** La edad cambia diariamente. Almacenarla en una columna provocaría inconsistencias graves con registros históricos. El sistema mantiene `fecha_nacimiento` como fuente de verdad y provee el método `paciente.edad_en(fecha)` y el objeto de valor `EdadPaciente` para calcular con exactitud cronológica los años, meses y días cumplidos al momento de cualquier consulta o aplicación de vacuna.
+* **Tolerancia a Nombres y Duplicados:** No se crean restricciones artificiales como `(nombres, fecha_nacimiento) = UNIQUE` para no impedir registrar pacientes homónimos legítimos.
+
+### 4.2 Catálogo Base de Vacunación y Dosis
+* **Desacoplamiento Estructural:** El Excel original mezcla vacuna, dosis y grupo poblacional en columnas combinadas (ej. "Penta 1ra Menores de 1 año"). La arquitectura separa limpiamente tres dimensiones:
+  1. **`Vacuna`:** Entidad que representa el biológico (código técnico estable, nombre oficial, nombre corto, estado activo).
+  2. **`DosisVacuna`:** Entidad que representa la dosis dentro del esquema de la vacuna (1ra, 2da, 3ra, única, refuerzos). Permite esquemas con cualquier cantidad de aplicaciones sin columnas fijas (`dosis_1`, `dosis_2`).
+  3. **`GrupoPoblacional`:** Clasificación programática/estadística del paciente (por rango de edad opcional o por condición especial como personal de salud, adultos mayores o población no objeto).
+* **Integridad Referencial (`PROTECT`):** La relación entre `DosisVacuna` y `Vacuna` utiliza `on_delete=models.PROTECT` para impedir el borrado accidental en cascada de biológicos con dosis históricas.
+* **Desactivación vs. Borrado Físico:** Los catálogos se gestionan mediante banderas `activa = True / False` / `activo = True / False`, asegurando la integridad de datos históricos cuando un biológico entra en desuso.
+* **Restricción de Unicidad Compuesta:** Se aplica `UniqueConstraint(fields=['vacuna', 'codigo'])` para evitar dosis duplicadas dentro de una misma vacuna mientras se permite reutilizar códigos estándar (`1RA`, `2DA`) entre diferentes vacunas.
+
+---
+
+## 5. Evolución Futura y Preparación para APIs
 
 La arquitectura prevé:
 1. **Incorporación de Django REST Framework:** Las URLs están estructuradas bajo namespaces (`app_name`), permitiendo incorporar fácilmente rutas `/api/v1/` que consuman la misma capa de servicios y modelos.
 2. **PostgreSQL en Servidor Institucional:** La configuración de base de datos no utiliza dialectos exclusivos de SQLite. Al desplegar en servidor institucional, solo se requiere definir `DATABASE_URL=postgres://...` en `.env`.
-3. **Auditoría Avanzada y Soft Delete:** Diseñado para integrarse en la siguiente fase de desarrollo cuando se especifiquen los flujos del registro de vacunación y pacientes.
+3. **Auditoría Avanzada y Registro Diario:** En la siguiente fase se construirá la entidad transaccional que vinculará `Paciente`, `Vacuna`, `DosisVacuna`, `GrupoPoblacional` y el profesional de salud responsable.
+
