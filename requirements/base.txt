@@ -1,0 +1,4 @@
+# Dependencias principales del Sistema de Registro de Vacunación
+Django>=5.1.6,<5.2
+django-environ>=0.11.2
+Pillow>=10.4.0

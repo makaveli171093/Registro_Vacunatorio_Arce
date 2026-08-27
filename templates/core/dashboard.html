@@ -1,0 +1,117 @@
+{% extends 'base.html' %}
+
+{% block title %}Panel Principal — Sistema de Registro de Vacunación{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <!-- Encabezado de bienvenida -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center pb-3 mb-4 border-bottom">
+        <div>
+            <h3 class="fw-bold mb-1">Panel Principal</h3>
+            <p class="text-muted mb-0">Bienvenido/a al Sistema de Registro de Vacunación, <strong>{{ user.get_full_name|default:user.username }}</strong>.</p>
+        </div>
+        <div class="mt-2 mt-md-0 d-flex gap-2">
+            <span class="badge bg-light text-dark border px-3 py-2 d-inline-flex align-items-center gap-1">
+                <i class="bi bi-clock-history text-primary"></i>
+                <span>Hora local: {% now "H:i" %} (America/La_Paz)</span>
+            </span>
+        </div>
+    </div>
+
+    <!-- Accesos Directos a Módulos del Sistema -->
+    <h5 class="fw-bold text-secondary mb-3">Módulos del Sistema</h5>
+    <div class="row g-3 mb-4">
+        <!-- Registro Diario -->
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card card-custom module-card h-100 p-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="module-icon-box bg-primary bg-opacity-10 text-primary">
+                        <i class="bi bi-journal-medical"></i>
+                    </div>
+                    <div>
+                        <h6 class="fw-bold mb-1">Registro Diario</h6>
+                        <p class="text-muted small mb-0">Captura y registro de dosis diarias de vacunas.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pacientes -->
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card card-custom module-card h-100 p-3" style="border-left-color: #0dcaf0;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="module-icon-box bg-info bg-opacity-10 text-info">
+                        <i class="bi bi-people"></i>
+                    </div>
+                    <div>
+                        <h6 class="fw-bold mb-1">Pacientes</h6>
+                        <p class="text-muted small mb-0">Búsqueda rápida, datos básicos e historial.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Reportes -->
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card card-custom module-card h-100 p-3" style="border-left-color: #198754;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="module-icon-box bg-success bg-opacity-10 text-success">
+                        <i class="bi bi-file-earmark-bar-graph"></i>
+                    </div>
+                    <div>
+                        <h6 class="fw-bold mb-1">Reportes</h6>
+                        <p class="text-muted small mb-0">Informes diarios, mensuales y por vacuna.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Administración / Auditoría -->
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card card-custom module-card h-100 p-3" style="border-left-color: #6c757d;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="module-icon-box bg-secondary bg-opacity-10 text-secondary">
+                        <i class="bi bi-shield-check"></i>
+                    </div>
+                    <div>
+                        <h6 class="fw-bold mb-1">Administración</h6>
+                        <p class="text-muted small mb-0">Gestión de usuarios, permisos y auditoría.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tarjeta Informativa del Entorno -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card card-custom">
+                <div class="card-header d-flex align-items-center justify-content-between">
+                    <span class="fw-semibold"><i class="bi bi-info-circle text-primary me-2"></i>Estado del Entorno Base</span>
+                    <span class="badge bg-success">Operativo (LAN)</span>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <div class="small text-muted">Arquitectura</div>
+                            <div class="fw-semibold">Monolito Modular Django</div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="small text-muted">Zona Horaria</div>
+                            <div class="fw-semibold">America/La_Paz (Bolivia)</div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="small text-muted">Frontend Offline</div>
+                            <div class="fw-semibold">Bootstrap 5 + Icons + HTMX</div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="small text-muted">Autenticación</div>
+                            <div class="fw-semibold">Modelo User Personalizado</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

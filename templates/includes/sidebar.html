@@ -1,0 +1,47 @@
+<aside class="app-sidebar d-none d-md-flex flex-column">
+    <div class="sidebar-heading">Principal</div>
+    <ul class="nav flex-column mb-auto">
+        <li class="nav-item">
+            <a class="nav-link {% if request.resolver_match.app_name == 'core' %}active{% endif %}" href="{% url 'core:dashboard' %}">
+                <i class="bi bi-speedometer2"></i>
+                <span>Panel Principal</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if request.resolver_match.app_name == 'vacunacion' %}active{% endif %}" href="{% url 'core:dashboard' %}">
+                <i class="bi bi-journal-medical"></i>
+                <span>Registro Diario</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if request.resolver_match.app_name == 'pacientes' %}active{% endif %}" href="{% url 'core:dashboard' %}">
+                <i class="bi bi-people"></i>
+                <span>Pacientes</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if request.resolver_match.app_name == 'reportes' %}active{% endif %}" href="{% url 'core:dashboard' %}">
+                <i class="bi bi-file-earmark-bar-graph"></i>
+                <span>Reportes</span>
+            </a>
+        </li>
+    </ul>
+
+    <div class="sidebar-heading">Sistema</div>
+    <ul class="nav flex-column mb-3">
+        <li class="nav-item">
+            <a class="nav-link {% if request.resolver_match.app_name == 'auditoria' %}active{% endif %}" href="{% url 'core:dashboard' %}">
+                <i class="bi bi-shield-check"></i>
+                <span>Auditoría</span>
+            </a>
+        </li>
+        {% if user.is_staff %}
+        <li class="nav-item">
+            <a class="nav-link" href="/admin/" target="_blank">
+                <i class="bi bi-gear"></i>
+                <span>Administración</span>
+            </a>
+        </li>
+        {% endif %}
+    </ul>
+</aside>
