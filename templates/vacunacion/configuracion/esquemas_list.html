@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+
+{% block title %}Esquemas Programáticos del PAI — Configuración{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-1 small">
+                    <li class="breadcrumb-item"><a href="{% url 'vacunacion:configuracion_dashboard' %}">Configuración PAI</a></li>
+                    <li class="breadcrumb-item active" aria-current="page">Esquemas Programáticos</li>
+                </ol>
+            </nav>
+            <h1 class="h3 fw-bold mb-1 text-primary">
+                <i class="bi bi-diagram-3 me-2"></i>Matriz de Esquemas Programáticos
+            </h1>
+            <p class="text-muted mb-0">Asignación versionada de dosis/intervenciones a versiones de grupos con vigencias temporales.</p>
+        </div>
+        <div>
+            <a href="{% url 'vacunacion:configuracion_esquema_crear' %}" class="btn btn-primary">
+                <i class="bi bi-plus-circle me-1"></i>Nuevo Esquema Programático
+            </a>
+        </div>
+    </div>
+
+    <!-- Tabla de Esquemas -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3">
+            <h5 class="card-title mb-0 fw-bold">
+                <i class="bi bi-table me-2 text-secondary"></i>Configuración de Esquemas y Vigencias
+            </h5>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 5%">Orden</th>
+                            <th style="width: 25%">Grupo y Versión Normativa</th>
+                            <th style="width: 20%">Intervención</th>
+                            <th style="width: 15%">Dosis</th>
+                            <th style="width: 15%">Vigencia</th>
+                            <th style="width: 10%">Estado</th>
+                            <th style="width: 10%">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for esquema in esquemas %}
+                        <tr>
+                            <td class="fw-bold text-center">{{ esquema.orden }}</td>
+                            <td>
+                                <strong>{{ esquema.grupo_poblacional.nombre }}</strong>
+                                <br>
+                                <small class="text-muted">
+                                    {{ esquema.grupo_version.nombre_version|default:"Versión Base" }} ({{ esquema.grupo_version.rango_edad_str }})
+                                </small>
+                            </td>
+                            <td>
+                                <span class="badge bg-dark me-1">{{ esquema.intervencion.codigo }}</span>
+                                {{ esquema.intervencion.nombre }}
+                            </td>
+                            <td>
+                                <strong>{{ esquema.dosis.nombre }}</strong>
+                                <br><code>{{ esquema.dosis.codigo }}</code>
+                            </td>
+                            <td>
+                                <small>
+                                    <strong>Desde:</strong> {{ esquema.vigente_desde|date:"d/m/Y" }}<br>
+                                    <strong>Hasta:</strong> 
+                                    {% if esquema.vigente_hasta %}
+                                        {{ esquema.vigente_hasta|date:"d/m/Y" }}
+                                    {% else %}
+                                        <span class="text-success">Abierto</span>
+                                    {% endif %}
+                                </small>
+                            </td>
+                            <td>
+                                {% if esquema.estado_vigencia == 'VIGENTE' %}
+                                    <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>VIGENTE</span>
+                                {% elif esquema.estado_vigencia == 'PROGRAMADO' %}
+                                    <span class="badge bg-info text-dark"><i class="bi bi-clock me-1"></i>PROGRAMADO</span>
+                                {% elif esquema.estado_vigencia == 'VENCIDO' %}
+                                    <span class="badge bg-secondary"><i class="bi bi-archive me-1"></i>VENCIDO</span>
+                                {% else %}
+                                    <span class="badge bg-danger">INACTIVO</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{% url 'vacunacion:configuracion_esquema_editar' esquema.id %}" class="btn btn-outline-secondary" title="Editar Esquema">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                    {% if not esquema.vigente_hasta and esquema.activo %}
+                                    <a href="{% url 'vacunacion:configuracion_esquema_cerrar' esquema.id %}" class="btn btn-outline-warning" title="Cerrar Vigencia">
+                                        <i class="bi bi-clock-history"></i>
+                                    </a>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" class="text-center py-5 text-muted">
+                                <i class="bi bi-diagram-3 fs-2 d-block mb-2 text-secondary"></i>
+                                <h6 class="fw-bold">No hay esquemas programáticos configurados</h6>
+                                <p class="small mb-3">Asocie dosis de intervenciones a versiones de grupos poblacionales para habilitar el registro diario.</p>
+                                <a href="{% url 'vacunacion:configuracion_esquema_crear' %}" class="btn btn-sm btn-primary">
+                                    <i class="bi bi-plus-circle me-1"></i>Crear Primer Esquema
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

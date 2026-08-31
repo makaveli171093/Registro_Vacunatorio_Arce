@@ -8,7 +8,7 @@
             </a>
         </li>
         <li class="nav-item">
-            <a class="nav-link {% if request.resolver_match.app_name == 'vacunacion' %}active{% endif %}" href="{% url 'core:dashboard' %}">
+            <a class="nav-link {% if request.resolver_match.app_name == 'vacunacion' and not request.path|slice:':25' == '/vacunacion/configuracion' %}active{% endif %}" href="{% url 'core:dashboard' %}">
                 <i class="bi bi-journal-medical"></i>
                 <span>Registro Diario</span>
             </a>
@@ -29,6 +29,14 @@
 
     <div class="sidebar-heading">Sistema</div>
     <ul class="nav flex-column mb-3">
+        {% if perms.vacunacion.manage_programmatic_configuration or user.is_superuser %}
+        <li class="nav-item">
+            <a class="nav-link {% if '/vacunacion/configuracion' in request.path %}active{% endif %}" href="{% url 'vacunacion:configuracion_dashboard' %}">
+                <i class="bi bi-sliders"></i>
+                <span>Configuración PAI</span>
+            </a>
+        </li>
+        {% endif %}
         <li class="nav-item">
             <a class="nav-link {% if request.resolver_match.app_name == 'auditoria' %}active{% endif %}" href="{% url 'core:dashboard' %}">
                 <i class="bi bi-shield-check"></i>
@@ -39,7 +47,7 @@
         <li class="nav-item">
             <a class="nav-link" href="/admin/" target="_blank">
                 <i class="bi bi-gear"></i>
-                <span>Administración</span>
+                <span>Django Admin</span>
             </a>
         </li>
         {% endif %}

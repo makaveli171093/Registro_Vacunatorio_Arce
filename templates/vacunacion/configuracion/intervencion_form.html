@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+
+{% block title %}{% if object %}Editar Intervención{% else %}Nueva Intervención{% endif %} — Configuración PAI{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <div class="row justify-content-center">
+        <div class="col-lg-7">
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-2 small">
+                    <li class="breadcrumb-item"><a href="{% url 'vacunacion:configuracion_dashboard' %}">Configuración PAI</a></li>
+                    <li class="breadcrumb-item"><a href="{% url 'vacunacion:configuracion_intervenciones' %}">Intervenciones y Dosis</a></li>
+                    <li class="breadcrumb-item active">{% if object %}Editar Intervención{% else %}Nueva Intervención{% endif %}</li>
+                </ol>
+            </nav>
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3">
+                    <h4 class="card-title mb-0 fw-bold text-primary">
+                        <i class="bi bi-capsule me-2"></i>{% if object %}Editar Intervención Sanitaria{% else %}Nueva Intervención Sanitaria{% endif %}
+                    </h4>
+                </div>
+                <div class="card-body p-4">
+                    <form method="post" novalidate>
+                        {% csrf_token %}
+
+                        {% if form.non_field_errors %}
+                        <div class="alert alert-danger">
+                            {{ form.non_field_errors }}
+                        </div>
+                        {% endif %}
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label for="{{ form.codigo.id_for_label }}" class="form-label fw-semibold">Código Técnico *</label>
+                                {{ form.codigo }}
+                                {% if form.codigo.errors %}<div class="text-danger small mt-1">{{ form.codigo.errors }}</div>{% endif %}
+                                <small class="text-muted">Ejemplo: <code>PENTA</code>, <code>BCG</code>, <code>VIT_A</code>.</small>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="{{ form.tipo.id_for_label }}" class="form-label fw-semibold">Tipo de Intervención *</label>
+                                {{ form.tipo }}
+                                {% if form.tipo.errors %}<div class="text-danger small mt-1">{{ form.tipo.errors }}</div>{% endif %}
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="{{ form.nombre.id_for_label }}" class="form-label fw-semibold">Nombre Oficial Completo *</label>
+                            {{ form.nombre }}
+                            {% if form.nombre.errors %}<div class="text-danger small mt-1">{{ form.nombre.errors }}</div>{% endif %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="{{ form.nombre_corto.id_for_label }}" class="form-label fw-semibold">Nombre Corto / Abreviatura</label>
+                            {{ form.nombre_corto }}
+                            {% if form.nombre_corto.errors %}<div class="text-danger small mt-1">{{ form.nombre_corto.errors }}</div>{% endif %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="{{ form.descripcion.id_for_label }}" class="form-label fw-semibold">Descripción / Composición Clínica</label>
+                            {{ form.descripcion }}
+                            {% if form.descripcion.errors %}<div class="text-danger small mt-1">{{ form.descripcion.errors }}</div>{% endif %}
+                        </div>
+
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="{{ form.orden.id_for_label }}" class="form-label fw-semibold">Orden de Visualización</label>
+                                {{ form.orden }}
+                                {% if form.orden.errors %}<div class="text-danger small mt-1">{{ form.orden.errors }}</div>{% endif %}
+                            </div>
+                            <div class="col-md-6 d-flex align-items-center mt-4 pt-2">
+                                <div class="form-check form-switch">
+                                    {{ form.activa }}
+                                    <label class="form-check-label fw-semibold" for="{{ form.activa.id_for_label }}">Intervención Activa</label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between pt-3 border-top">
+                            <a href="{% url 'vacunacion:configuracion_intervenciones' %}" class="btn btn-outline-secondary">
+                                <i class="bi bi-x-lg me-1"></i>Cancelar
+                            </a>
+                            <button type="submit" class="btn btn-primary px-4">
+                                <i class="bi bi-save me-1"></i>Guardar Intervención
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

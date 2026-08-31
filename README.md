@@ -43,7 +43,7 @@ El proyecto está diseñado bajo un enfoque de **Monolito Modular**, separando l
 | **`apps.core`** | `TimeStampedModel` | Modelos abstractos base con auditoría temporal (`created_at`, `updated_at`), dashboard y utilidades compartidas. |
 | **`apps.accounts`** | `User` | Modelo de usuario personalizado que hereda de `AbstractUser`, autenticación y control de accesos. |
 | **`apps.pacientes`** | `Paciente` | Registro e identificación de pacientes, C.I. opcional normalizado (`NULL`), números de celular compartidos y cálculo cronológico dinámico de edad (`paciente.edad_en(fecha)`). |
-| **`apps.vacunacion`** | `Vacuna`, `DosisVacuna`, `GrupoPoblacional` | Catálogo de inmunobiológicos, esquema flexible de dosis por vacuna (`PROTECT` en borrado) y grupos poblacionales/programáticos. |
+| **`apps.vacunacion`** | `Intervencion`, `DosisIntervencion`, `GrupoPoblacional`, `EsquemaProgramatico` | Catálogo unificado de intervenciones sanitarias (vacunas biológicas, suplementos como Vitamina A), esquemas de dosis flexibles (`PROTECT` en borrado), grupos poblacionales y esquemas programáticos multidimensionales. |
 | **`apps.reportes`** | *(Estructura preparada)* | Generación de reportes diarios, mensuales, consolidados y exportaciones. |
 | **`apps.auditoria`** | *(Estructura preparada)* | Trazabilidad y seguimiento de operaciones críticas en el sistema. |
 
@@ -104,7 +104,7 @@ ENVIRONMENT=development
 
 ## Migraciones
 
-Para inicializar la base de datos con el modelo de usuario personalizado y las tablas base:
+Para inicializar o actualizar la base de datos con las migraciones del proyecto:
 
 ```bash
 python manage.py makemigrations accounts pacientes vacunacion
@@ -195,8 +195,8 @@ REGISTRO DE VACUNAS/
 │   │   ├── urls.py
 │   │   └── tests.py
 │   ├── vacunacion/
-│   │   ├── models.py                          # Vacuna, DosisVacuna, GrupoPoblacional
-│   │   ├── admin.py                           # VacunaAdmin (Inline Dosis), DosisVacunaAdmin, GrupoPoblacionalAdmin
+│   │   ├── models.py                          # Intervencion, DosisIntervencion, GrupoPoblacional, EsquemaProgramatico
+│   │   ├── admin.py                           # IntervencionAdmin (Inline Dosis), DosisIntervencionAdmin, EsquemaProgramaticoAdmin
 │   │   ├── views.py
 │   │   ├── urls.py
 │   │   └── tests.py
@@ -219,4 +219,5 @@ REGISTRO DE VACUNAS/
 └── docs/
     └── ARCHITECTURE.md
 ```
+
 

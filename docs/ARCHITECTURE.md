@@ -26,9 +26,9 @@ apps/
 ├── core/         # Modelos abstractos (TimeStampedModel), vistas comunes y dashboard
 ├── accounts/     # Autenticación, modelo User personalizado, permisos y administración
 ├── pacientes/    # Dominio de pacientes, identificación y antecedentes
-├── vacunacion/   # Dominio principal: registro diario, biológicos, esquemas y aplicaciones
+├── vacunacion/   # Dominio principal: registro diario, biológicos, esquemas, servicios y panel de configuración
 ├── reportes/     # Informes diarios, mensuales, consolidados y exportaciones
-└── auditoria/    # Registro de eventos, trazabilidad y control de cambios
+└── auditoria/    # Registro de eventos, trazabilidad inmutable y control de cambios
 ```
 
 ---
@@ -55,7 +55,7 @@ apps/
 
 ---
 
-## 4. Diseño del Dominio (Fase 02)
+## 4. Diseño del Dominio y Evolución del Catálogo
 
 ### 4.1 Pacientes
 * **Identificación Opcional y Normalizada (`ci`):** El C.I. es opcional para permitir el registro de recién nacidos y menores de edad. Cuando está ausente se normaliza a `NULL` (`None`), lo que permite que múltiples pacientes sin C.I. coexistan sin colisiones de unicidad en bases de datos relacionales (SQLite / PostgreSQL). Cuando existe un valor real, su unicidad está garantizada por constraint de base de datos.
@@ -63,21 +63,43 @@ apps/
 * **No Persistencia de la Edad (`fecha_nacimiento` vs. `edad_en`):** La edad cambia diariamente. Almacenarla en una columna provocaría inconsistencias graves con registros históricos. El sistema mantiene `fecha_nacimiento` como fuente de verdad y provee el método `paciente.edad_en(fecha)` y el objeto de valor `EdadPaciente` para calcular con exactitud cronológica los años, meses y días cumplidos al momento de cualquier consulta o aplicación de vacuna.
 * **Tolerancia a Nombres y Duplicados:** No se crean restricciones artificiales como `(nombres, fecha_nacimiento) = UNIQUE` para no impedir registrar pacientes homónimos legítimos.
 
-### 4.2 Catálogo Base de Vacunación y Dosis
-* **Desacoplamiento Estructural:** El Excel original mezcla vacuna, dosis y grupo poblacional en columnas combinadas (ej. "Penta 1ra Menores de 1 año"). La arquitectura separa limpiamente tres dimensiones:
-  1. **`Vacuna`:** Entidad que representa el biológico (código técnico estable, nombre oficial, nombre corto, estado activo).
-  2. **`DosisVacuna`:** Entidad que representa la dosis dentro del esquema de la vacuna (1ra, 2da, 3ra, única, refuerzos). Permite esquemas con cualquier cantidad de aplicaciones sin columnas fijas (`dosis_1`, `dosis_2`).
-  3. **`GrupoPoblacional`:** Clasificación programática/estadística del paciente (por rango de edad opcional o por condición especial como personal de salud, adultos mayores o población no objeto).
-* **Integridad Referencial (`PROTECT`):** La relación entre `DosisVacuna` y `Vacuna` utiliza `on_delete=models.PROTECT` para impedir el borrado accidental en cascada de biológicos con dosis históricas.
-* **Desactivación vs. Borrado Físico:** Los catálogos se gestionan mediante banderas `activa = True / False` / `activo = True / False`, asegurando la integridad de datos históricos cuando un biológico entra en desuso.
-* **Restricción de Unicidad Compuesta:** Se aplica `UniqueConstraint(fields=['vacuna', 'codigo'])` para evitar dosis duplicadas dentro de una misma vacuna mientras se permite reutilizar códigos estándar (`1RA`, `2DA`) entre diferentes vacunas.
+### 4.2 Generalización del Catálogo: `Intervencion` y `DosisIntervencion` (Fase 03A)
+* **Motivación Clínica:** El registro institucional diario no contiene exclusivamente vacunas biológicas; también abarca suplementos nutricionales (ej. Vitamina A de 100.000 UI y 200.000 UI) y otras intervenciones sanitarias programáticas.
+* **`Intervencion`:** Admite vacunas, suplementos y otros biológicos (`TipoIntervencion`: `VACUNA`, `SUPLEMENTO`, `OTRO`). Conserva un código técnico estable (`codigo`), nombre oficial, nombre corto y control de disponibilidad activa.
+* **`DosisIntervencion`:** Admite tanto dosis secuenciales (`1RA`, `2DA`, `3RA`, `UNICA`, `REFUERZO_1`) como dosificaciones especiales de suplementos (`100000_UI`, `200000_UI`). Posee restricción de unicidad compuesta `(intervencion, codigo)`.
+* **Integridad Referencial (`PROTECT`):** La relación entre `DosisIntervencion` e `Intervencion` utiliza `on_delete=models.PROTECT` para impedir el borrado accidental en cascada de intervenciones con dosis configuradas.
+
+### 4.3 Versionado Temporal de Grupos y Esquemas Programáticos (Fase 03A.2 / Fase 03A.2.1)
+* **Separación de Identidad y Versión:** `GrupoPoblacional` mantiene la identidad pública estable (`codigo = MENOR_1`), mientras que `GrupoPoblacionalVersion` versiona los criterios normativos y rangos etarios (`edad_minima_meses`, `edad_maxima_meses`, `vigente_desde`, `vigente_hasta`).
+* **Vigencia Obligatoria y Explícita:** `EsquemaProgramatico` vincula `GrupoPoblacionalVersion` y `DosisIntervencion`, incorporando `vigente_desde` (obligatorio, definido explícitamente) y `vigente_hasta` (opcional, `NULL` = vigente indefinidamente).
+* **Integridad y Restricción de Base de Datos:**
+  - `UniqueConstraint(fields=['grupo_poblacional', 'vigente_desde'], name='unique_grupo_version_inicio')`.
+  - `UniqueConstraint(fields=['grupo_version', 'dosis', 'vigente_desde'], name='unique_esquema_version_dosis_inicio')`.
+* **Validadores Puros (`apps/vacunacion/validators.py`):**
+  - Módulo independiente sin efectos secundarios en base de datos para desacoplar modelos y servicios.
+  - `validar_contencion_temporal_esquema`: Garantiza que todo esquema esté estrictamente contenido dentro de su versión de grupo (`esquema.vigente_desde >= grupo_version.vigente_desde` y `esquema.vigente_hasta <= grupo_version.vigente_hasta`). Si la versión está cerrada, el esquema no puede tener vigencia abierta.
+  - `validar_solapamiento_versiones_grupo` y `validar_solapamiento_esquemas`: Valida límites inclusivos temporales.
+* **Cierre en Cascada Atómico con Auditoría:**
+  - Al cerrar una versión de grupo en fecha `F`, todos los esquemas asociados con vigencia abierta o posterior a `F` se cierran en `F` dentro de la misma transacción atómica, registrando auditoría individual para cada entidad ajustada. Si existe un esquema que inicia después de `F`, la operación se rechaza por inconsistencia.
+* **Semántica de `activo` y Diferenciación de Consultas:**
+  1. **Configuración Operativa Actual (`operativos_en` / `obtener_esquemas_disponibles_para_registro`):** Utilizada para la captura normal de registros actuales. Exige vigencia temporal en fecha y que toda la cadena esté habilitada (`Grupo.activo`, `Version.activo`, `Esquema.activo`, `Dosis.activa`, `Intervencion.activa`).
+  2. **Configuración Normativa Histórica (`historicos_en` / `obtener_esquemas_historicos_en`):** Responde a "¿Qué esquema correspondía normativamente a esta fecha de atención?". Evalúa únicamente la vigencia temporal normativa en la fecha de atención sin descartar registros por haber sido desactivados administrativamente en el presente.
+  3. **Futura Captura Atrasada Controlada:** La arquitectura permite que atenciones pasadas se registren asociándolas a la configuración normativa que correspondía a la fecha real de atención.
+* **Optimización Contra N+1:** Todas las consultas de esquemas incluyen `select_related('grupo_version__grupo_poblacional', 'dosis__intervencion')`.
+
+### 4.4 Auditoría Inmutable de Configuración (`apps.auditoria`)
+* **Modelo `RegistroAuditoriaConfiguracion`:** Almacena de forma inmutable usuario responsable, timestamp, acción (`CREAR`, `MODIFICAR`, `ACTIVAR`, `DESACTIVAR`, `CERRAR_VIGENCIA`, `CREAR_VERSION`), entidad, ID y snapshots JSON de valores anteriores y nuevos.
+* **Atomicidad con la Transacción:** La auditoría participa en la misma transacción de base de datos; si una operación falla, no se genera ningún registro de auditoría engañoso.
+
+### 4.5 Panel Institucional de Configuración PAI
+* **Ubicación:** `/vacunacion/configuracion/` con subpaneles para Grupos, Versiones, Intervenciones, Dosis y Esquemas.
+* **Seguridad y Permisos:** Protegido backend con el permiso nativo `vacunacion.manage_programmatic_configuration`. Usuarios autenticados sin permiso reciben `HTTP 403 Forbidden` y usuarios no autenticados son redirigidos a login.
 
 ---
 
 ## 5. Evolución Futura y Preparación para APIs
 
 La arquitectura prevé:
-1. **Incorporación de Django REST Framework:** Las URLs están estructuradas bajo namespaces (`app_name`), permitiendo incorporar fácilmente rutas `/api/v1/` que consuman la misma capa de servicios y modelos.
-2. **PostgreSQL en Servidor Institucional:** La configuración de base de datos no utiliza dialectos exclusivos de SQLite. Al desplegar en servidor institucional, solo se requiere definir `DATABASE_URL=postgres://...` en `.env`.
-3. **Auditoría Avanzada y Registro Diario:** En la siguiente fase se construirá la entidad transaccional que vinculará `Paciente`, `Vacuna`, `DosisVacuna`, `GrupoPoblacional` y el profesional de salud responsable.
-
+1. **Validación Definitiva del Catálogo (Fase 03B):** Carga definitiva del catálogo una vez validadas las 5 decisiones clínicas pendientes (IPV/OPV, Vitamina A CC/CD, Antitetánica vs. PNO DT, COVID-19 y Vacunación Extraordinaria).
+2. **Incorporación de Django REST Framework:** Las URLs y servicios desacoplados permitirán exponer rutas `/api/v1/` sin duplicar reglas de vigencia o negocio.
+3. **Registro Diario Transaccional:** La entidad transaccional de atención vinculará `Paciente`, `EsquemaProgramatico` (resuelto para la fecha de atención) y el operador responsable.
