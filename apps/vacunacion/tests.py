@@ -1,5 +1,7 @@
 import json
-from datetime import date
+from datetime import date, timedelta
+from unittest.mock import patch
+from django.utils import timezone
 from django.test import TestCase, Client
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -8,13 +10,16 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.urls import reverse
 
+from apps.pacientes.models import Paciente, SexoChoices
 from apps.vacunacion.models import (
     Intervencion,
     TipoIntervencion,
     DosisIntervencion,
     GrupoPoblacional,
     GrupoPoblacionalVersion,
-    EsquemaProgramatico
+    EsquemaProgramatico,
+    AtencionVacunacion,
+    AplicacionIntervencion
 )
 from apps.vacunacion.validators import (
     validar_intervalo_vigencia,
@@ -22,6 +27,10 @@ from apps.vacunacion.validators import (
     validar_contencion_temporal_esquema,
     validar_solapamiento_versiones_grupo,
     validar_solapamiento_esquemas,
+    validar_fecha_atencion,
+    validar_rango_etario_paciente,
+    validar_consistencia_esquema_dosis,
+    validar_vigencia_esquema_para_fecha,
     _intervalos_se_solapan
 )
 from apps.vacunacion.services import (
@@ -35,7 +44,8 @@ from apps.vacunacion.services import (
     cerrar_vigencia_esquema,
     crear_nuevo_esquema_y_cerrar_anterior,
     cargar_catalogo_programatico_inicial,
-    validar_archivo_catalogo
+    validar_archivo_catalogo,
+    registrar_atencion_vacunacion
 )
 from apps.vacunacion.selectors import (
     obtener_versiones_grupo_disponibles_para_registro,
@@ -46,7 +56,12 @@ from apps.vacunacion.selectors import (
     obtener_esquemas_historicos_en,
     calcular_estado_vigencia,
     obtener_esquemas_vigentes_en,
-    obtener_versiones_grupo_vigentes_en
+    obtener_versiones_grupo_vigentes_en,
+    obtener_atencion_paciente_fecha,
+    obtener_atenciones_del_dia,
+    obtener_aplicaciones_atencion,
+    obtener_catalogo_disponible_para_paciente,
+    obtener_proxima_fecha_vigencia
 )
 from apps.auditoria.models import RegistroAuditoriaConfiguracion, AccionAuditoria
 
@@ -1197,4 +1212,1206 @@ class CargadorCatalogoProgramaticoTests(TestCase):
         self.assertIn("Grupos Poblacionales : creados=14", salida)
         self.assertIn("Esquemas Oficiales   : creados=76", salida)
         self.assertEqual(GrupoPoblacional.objects.count(), 0)
+
+
+# ==============================================================================
+# PRUEBAS DEL MODELO TRANSACCIONAL DEL REGISTRO DIARIO (FASE 04A)
+# ==============================================================================
+
+class RegistroDiarioVacunacionTests(TestCase):
+    """
+    Suite de pruebas para el modelo transaccional de atención diaria, aplicaciones individuales,
+    unicidad, validaciones cronológicas, etarias y de vigencia, trazabilidad multiusuario,
+    defensa ante concurrencia y atomicidad.
+    """
+
+    def setUp(self):
+        self.patcher = patch('django.utils.timezone.localdate', return_value=date(2026, 9, 15))
+        self.patcher.start()
+        self.addCleanup(self.patcher.stop)
+
+        self.User = get_user_model()
+        self.user_ana = self.User.objects.create_user(
+            username='ana_enfermera',
+            email='ana@salud.bo',
+            password='password123'
+        )
+        self.user_carlos = self.User.objects.create_user(
+            username='carlos_vacunador',
+            email='carlos@salud.bo',
+            password='password123'
+        )
+
+        # Cargar catálogo canónico oficial al 07/09/2026
+        self.fecha_vigencia = date(2026, 9, 7)
+        cargar_catalogo_programatico_inicial(
+            vigente_desde=self.fecha_vigencia,
+            usuario=self.user_ana,
+            dry_run=False
+        )
+
+        # Pacientes de prueba
+        self.paciente_lactante = Paciente.objects.create(
+            nombres="Juan",
+            primer_apellido="Pérez",
+            fecha_nacimiento=date(2026, 1, 7), # 8 meses al 07/09/2026
+            sexo=SexoChoices.MASCULINO
+        )
+        self.paciente_nino = Paciente.objects.create(
+            nombres="María",
+            primer_apellido="López",
+            fecha_nacimiento=date(2022, 5, 1), # 4 años / 52 meses al 07/09/2026
+            sexo=SexoChoices.FEMENINO
+        )
+        self.paciente_adulto = Paciente.objects.create(
+            nombres="Pedro",
+            primer_apellido="Gómez",
+            fecha_nacimiento=date(1990, 1, 1),
+            sexo=SexoChoices.MASCULINO
+        )
+
+        # Esquemas comunes
+        self.esq_ipv_1 = EsquemaProgramatico.objects.get(
+            grupo_version__grupo_poblacional__codigo="MENOR_1",
+            dosis__intervencion__codigo="IPV",
+            dosis__codigo="1RA"
+        )
+        self.esq_penta_1 = EsquemaProgramatico.objects.get(
+            grupo_version__grupo_poblacional__codigo="MENOR_1",
+            dosis__intervencion__codigo="PENTA",
+            dosis__codigo="1RA"
+        )
+        self.esq_neumo_1 = EsquemaProgramatico.objects.get(
+            grupo_version__grupo_poblacional__codigo="MENOR_1",
+            dosis__intervencion__codigo="NEUMOCOCICA",
+            dosis__codigo="1RA"
+        )
+        self.esq_4_anios = EsquemaProgramatico.objects.filter(
+            grupo_version__grupo_poblacional__codigo="4_ANIOS"
+        ).first()
+        self.esq_pno = EsquemaProgramatico.objects.filter(
+            grupo_version__grupo_poblacional__codigo="POBLACION_NO_OBJETO"
+        ).first()
+
+    def test_creacion_valida_atencion_y_calculo_edad(self):
+        """Una atención calcula dinámicamente la edad exacta del paciente en la fecha de consulta."""
+        atencion = AtencionVacunacion.objects.create(
+            paciente=self.paciente_lactante,
+            fecha_atencion=date(2026, 9, 7),
+            creada_por=self.user_ana
+        )
+        self.assertEqual(atencion.edad_paciente.total_meses, 8)
+        self.assertEqual(atencion.edad_paciente.anios, 0)
+        self.assertEqual(atencion.edad_paciente.meses, 8)
+        self.assertIn("Juan Pérez", str(atencion))
+
+    def test_constraint_atencion_paciente_fecha_duplicada(self):
+        """La base de datos y modelo impiden dos atenciones para el mismo paciente en la misma fecha."""
+        AtencionVacunacion.objects.create(
+            paciente=self.paciente_lactante,
+            fecha_atencion=date(2026, 9, 7),
+            creada_por=self.user_ana
+        )
+        # Validación de modelo
+        with self.assertRaises(ValidationError):
+            AtencionVacunacion.objects.create(
+                paciente=self.paciente_lactante,
+                fecha_atencion=date(2026, 9, 7),
+                creada_por=self.user_carlos
+            )
+        # Constraint directa de BD
+        with self.assertRaises(IntegrityError):
+            AtencionVacunacion.objects.bulk_create([
+                AtencionVacunacion(
+                    paciente=self.paciente_lactante,
+                    fecha_atencion=date(2026, 9, 7),
+                    creada_por=self.user_carlos
+                )
+            ])
+
+    def test_atenciones_mismo_paciente_distintas_fechas_y_distintos_pacientes(self):
+        """Un paciente puede tener atenciones en fechas distintas y varios pacientes pueden atenderse el mismo día."""
+        atencion_dia1 = AtencionVacunacion.objects.create(
+            paciente=self.paciente_lactante,
+            fecha_atencion=date(2026, 9, 7),
+            creada_por=self.user_ana
+        )
+        atencion_dia2 = AtencionVacunacion.objects.create(
+            paciente=self.paciente_lactante,
+            fecha_atencion=date(2026, 9, 8),
+            creada_por=self.user_ana
+        )
+        atencion_otro_paciente = AtencionVacunacion.objects.create(
+            paciente=self.paciente_nino,
+            fecha_atencion=date(2026, 9, 7),
+            creada_por=self.user_ana
+        )
+        self.assertEqual(AtencionVacunacion.objects.count(), 3)
+
+    def test_multiples_aplicaciones_en_misma_atencion(self):
+        """El servicio registra una atención con múltiples dosis simultáneas (ej. IPV, PENTA, NEUMO)."""
+        atencion, aplicaciones = registrar_atencion_vacunacion(
+            paciente=self.paciente_lactante,
+            fecha_atencion=date(2026, 9, 7),
+            esquemas=[self.esq_ipv_1, self.esq_penta_1, self.esq_neumo_1],
+            usuario=self.user_ana,
+            observaciones="Atención regular PAI"
+        )
+        self.assertEqual(AtencionVacunacion.objects.count(), 1)
+        self.assertEqual(AplicacionIntervencion.objects.count(), 3)
+        self.assertEqual(len(aplicaciones), 3)
+        self.assertEqual(atencion.aplicaciones.count(), 3)
+        self.assertEqual(atencion.creada_por, self.user_ana)
+
+    def test_duplicado_intra_solicitud_rechazado(self):
+        """Si la lista de solicitud contiene la misma dosis dos veces, aborta con mensaje amigable."""
+        with self.assertRaises(ValidationError) as ctx:
+            registrar_atencion_vacunacion(
+                paciente=self.paciente_lactante,
+                fecha_atencion=date(2026, 9, 7),
+                esquemas=[self.esq_ipv_1, self.esq_penta_1, self.esq_ipv_1],
+                usuario=self.user_ana
+            )
+        self.assertIn("duplicada en la solicitud de registro", str(ctx.exception))
+        self.assertEqual(AtencionVacunacion.objects.count(), 0)
+        self.assertEqual(AplicacionIntervencion.objects.count(), 0)
+
+    def test_duplicado_en_segunda_operacion_rechazado_y_rollback_total(self):
+        """Si se intenta agregar una dosis ya aplicada en el día, la operación completa es revertida."""
+        # 1ra aplicación
+        registrar_atencion_vacunacion(
+            paciente=self.paciente_lactante,
+            fecha_atencion=date(2026, 9, 7),
+            esquemas=[self.esq_ipv_1],
+            usuario=self.user_ana
+        )
+        self.assertEqual(AplicacionIntervencion.objects.count(), 1)
+
+        # 2da operación con PENTA (nueva) e IPV (duplicada)
+        with self.assertRaises(ValidationError) as ctx:
+            registrar_atencion_vacunacion(
+                paciente=self.paciente_lactante,
+                fecha_atencion=date(2026, 9, 7),
+                esquemas=[self.esq_penta_1, self.esq_ipv_1],
+                usuario=self.user_carlos
+            )
+        self.assertIn("ya fue registrada para este paciente en la fecha", str(ctx.exception))
+
+        # PENTA NO debe haberse guardado; solo queda la IPV original
+        self.assertEqual(AplicacionIntervencion.objects.count(), 1)
+        self.assertEqual(AplicacionIntervencion.objects.first().dosis, self.esq_ipv_1.dosis)
+
+    def test_diferentes_dosis_con_mismo_codigo_permitidas(self):
+        """Dosis con el mismo código '1RA' pero pertenecientes a distintas intervenciones son permitidas."""
+        atencion, apps = registrar_atencion_vacunacion(
+            paciente=self.paciente_lactante,
+            fecha_atencion=date(2026, 9, 7),
+            esquemas=[self.esq_ipv_1, self.esq_penta_1],
+            usuario=self.user_ana
+        )
+        self.assertEqual(len(apps), 2)
+        self.assertEqual(apps[0].dosis.codigo, "1RA")
+        self.assertEqual(apps[1].dosis.codigo, "1RA")
+        self.assertNotEqual(apps[0].dosis.intervencion, apps[1].dosis.intervencion)
+
+    def test_inconsistencia_esquema_y_dosis_rechazada(self):
+        """AplicacionIntervencion rechaza inconsistencias donde dosis != esquema.dosis."""
+        atencion = AtencionVacunacion.objects.create(
+            paciente=self.paciente_lactante,
+            fecha_atencion=date(2026, 9, 7),
+            creada_por=self.user_ana
+        )
+        app = AplicacionIntervencion(
+            atencion=atencion,
+            esquema_programatico=self.esq_ipv_1,
+            dosis=self.esq_penta_1.dosis, # Dosis inconsistente
+            registrado_por=self.user_ana
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            app.clean()
+        self.assertIn("Inconsistencia de configuración", str(ctx.exception))
+
+    def test_vigencia_temporal_esquema(self):
+        """Un esquema no puede utilizarse antes de su fecha de vigencia."""
+        with self.assertRaises(ValidationError) as ctx:
+            registrar_atencion_vacunacion(
+                paciente=self.paciente_lactante,
+                fecha_atencion=date(2026, 9, 6), # 1 día antes del inicio de vigencia
+                esquemas=[self.esq_ipv_1],
+                usuario=self.user_ana
+            )
+        self.assertIn("aún no estaba vigente", str(ctx.exception))
+
+    def test_activo_vs_historico(self):
+        """Un esquema desactivado administrativamente se rechaza en captura regular pero se permite en modo histórico."""
+        self.esq_ipv_1.activo = False
+        self.esq_ipv_1.save()
+
+        # Captura regular -> rechazada
+        with self.assertRaises(ValidationError) as ctx:
+            registrar_atencion_vacunacion(
+                paciente=self.paciente_lactante,
+                fecha_atencion=date(2026, 9, 7),
+                esquemas=[self.esq_ipv_1],
+                usuario=self.user_ana,
+                usar_configuracion_historica=False
+            )
+        self.assertIn("se encuentra inactivo", str(ctx.exception))
+
+        # Captura histórica -> permitida
+        atencion, apps = registrar_atencion_vacunacion(
+            paciente=self.paciente_lactante,
+            fecha_atencion=date(2026, 9, 7),
+            esquemas=[self.esq_ipv_1],
+            usuario=self.user_ana,
+            usar_configuracion_historica=True
+        )
+        self.assertEqual(len(apps), 1)
+
+    def test_fecha_atencion_futura_rechazada(self):
+        """No se admiten atenciones con fecha posterior a la fecha actual."""
+        fecha_futura = timezone.localdate() + timedelta(days=2)
+        with self.assertRaises(ValidationError) as ctx:
+            registrar_atencion_vacunacion(
+                paciente=self.paciente_lactante,
+                fecha_atencion=fecha_futura,
+                esquemas=[self.esq_ipv_1],
+                usuario=self.user_ana
+            )
+        self.assertIn("no puede estar en el futuro", str(ctx.exception))
+
+    def test_fecha_atencion_anterior_a_nacimiento_rechazada(self):
+        """No se admiten atenciones con fecha anterior a la fecha de nacimiento del paciente."""
+        with self.assertRaises(ValidationError) as ctx:
+            registrar_atencion_vacunacion(
+                paciente=self.paciente_lactante, # Nació el 07/01/2026
+                fecha_atencion=date(2025, 12, 1),
+                esquemas=[self.esq_ipv_1],
+                usuario=self.user_ana
+            )
+        self.assertIn("no puede ser anterior a la fecha de nacimiento", str(ctx.exception))
+
+    def test_rango_etario_valido_e_invalido(self):
+        """Se valida automáticamente el rango etario normativo del grupo poblacional."""
+        # Lactante (8 meses) con esquema de 4 años -> rechazado
+        with self.assertRaises(ValidationError) as ctx:
+            registrar_atencion_vacunacion(
+                paciente=self.paciente_lactante,
+                fecha_atencion=date(2026, 9, 7),
+                esquemas=[self.esq_4_anios],
+                usuario=self.user_ana
+            )
+        self.assertIn("Incompatibilidad etaria", str(ctx.exception))
+
+        # Niño de 4 años (52 meses) con esquema de 4 años -> permitido
+        atencion, apps = registrar_atencion_vacunacion(
+            paciente=self.paciente_nino,
+            fecha_atencion=date(2026, 9, 7),
+            esquemas=[self.esq_4_anios],
+            usuario=self.user_ana
+        )
+        self.assertEqual(len(apps), 1)
+
+    def test_limites_etarios_inclusivos(self):
+        """Los límites etarios son inclusivos: mínimo exacto y máximo exacto son válidos."""
+        # Paciente con 0 meses exactos (nacido el 01/09/2026, atención 07/09/2026 -> 0 meses)
+        paciente_rn = Paciente.objects.create(
+            nombres="Recién",
+            primer_apellido="Nacido",
+            fecha_nacimiento=date(2026, 9, 1),
+            sexo=SexoChoices.MASCULINO
+        )
+        atencion_rn, _ = registrar_atencion_vacunacion(
+            paciente=paciente_rn,
+            fecha_atencion=date(2026, 9, 7),
+            esquemas=[self.esq_ipv_1], # MENOR_1: 0 a 11 meses
+            usuario=self.user_ana
+        )
+        self.assertEqual(atencion_rn.edad_paciente.total_meses, 0)
+
+        # Paciente con 11 meses exactos (nacido el 07/10/2025, atención 07/09/2026 -> 11 meses)
+        paciente_11m = Paciente.objects.create(
+            nombres="Once",
+            primer_apellido="Meses",
+            fecha_nacimiento=date(2025, 10, 7),
+            sexo=SexoChoices.MASCULINO
+        )
+        atencion_11m, _ = registrar_atencion_vacunacion(
+            paciente=paciente_11m,
+            fecha_atencion=date(2026, 9, 7),
+            esquemas=[self.esq_ipv_1],
+            usuario=self.user_ana
+        )
+        self.assertEqual(atencion_11m.edad_paciente.total_meses, 11)
+
+        # Paciente con 12 meses exactos (nacido el 07/09/2025, atención 07/09/2026 -> 12 meses -> fuera de MENOR_1)
+        paciente_12m = Paciente.objects.create(
+            nombres="Doce",
+            primer_apellido="Meses",
+            fecha_nacimiento=date(2025, 9, 7),
+            sexo=SexoChoices.MASCULINO
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            registrar_atencion_vacunacion(
+                paciente=paciente_12m,
+                fecha_atencion=date(2026, 9, 7),
+                esquemas=[self.esq_ipv_1],
+                usuario=self.user_ana
+            )
+        self.assertIn("Incompatibilidad etaria", str(ctx.exception))
+
+    def test_grupos_sin_edad_permitidos(self):
+        """Grupos poblacionales sin límites etarios (NULL, NULL) se permiten para cualquier edad."""
+        atencion, apps = registrar_atencion_vacunacion(
+            paciente=self.paciente_adulto,
+            fecha_atencion=date(2026, 9, 7),
+            esquemas=[self.esq_pno],
+            usuario=self.user_ana
+        )
+        self.assertEqual(len(apps), 1)
+
+    def test_trazabilidad_usuario_por_aplicacion_y_preservacion_atencion(self):
+        """
+        Una atención abierta por Ana preserva creada_por y observaciones,
+        mientras que una aplicación posterior registrada por Carlos tiene su propio registrado_por.
+        """
+        # Turno mañana: Ana registra IPV
+        atencion, apps_ana = registrar_atencion_vacunacion(
+            paciente=self.paciente_lactante,
+            fecha_atencion=date(2026, 9, 7),
+            esquemas=[self.esq_ipv_1],
+            usuario=self.user_ana,
+            observaciones="Atención matutina"
+        )
+        created_at_original = atencion.created_at
+
+        # Turno tarde: Carlos registra PENTA en la misma atención
+        atencion_tarde, apps_carlos = registrar_atencion_vacunacion(
+            paciente=self.paciente_lactante,
+            fecha_atencion=date(2026, 9, 7),
+            esquemas=[self.esq_penta_1],
+            usuario=self.user_carlos,
+            observaciones="Intento de cambio ignorado"
+        )
+
+        # La atención es la misma y preservó sus metadatos
+        self.assertEqual(atencion.id, atencion_tarde.id)
+        self.assertEqual(atencion_tarde.creada_por, self.user_ana)
+        self.assertEqual(atencion_tarde.observaciones, "Atención matutina")
+        self.assertEqual(atencion_tarde.created_at, created_at_original)
+
+        # Trazabilidad individual de cada aplicación
+        app_ipv = AplicacionIntervencion.objects.get(dosis=self.esq_ipv_1.dosis)
+        app_penta = AplicacionIntervencion.objects.get(dosis=self.esq_penta_1.dosis)
+        self.assertEqual(app_ipv.registrado_por, self.user_ana)
+        self.assertEqual(app_penta.registrado_por, self.user_carlos)
+
+    def test_atomicidad_rollback_total_en_fallo(self):
+        """Si alguna aplicación falla, la operación completa es revertida."""
+        with self.assertRaises(ValidationError):
+            registrar_atencion_vacunacion(
+                paciente=self.paciente_lactante,
+                fecha_atencion=date(2026, 9, 7),
+                esquemas=[self.esq_ipv_1, self.esq_penta_1, self.esq_4_anios], # 3ra incompatible
+                usuario=self.user_ana
+            )
+        self.assertEqual(AtencionVacunacion.objects.count(), 0)
+        self.assertEqual(AplicacionIntervencion.objects.count(), 0)
+
+    def test_selectores_atencion_y_aplicaciones(self):
+        """Verifica que los selectores retornan la información completa y optimizada."""
+        atencion, apps = registrar_atencion_vacunacion(
+            paciente=self.paciente_lactante,
+            fecha_atencion=date(2026, 9, 7),
+            esquemas=[self.esq_ipv_1, self.esq_penta_1],
+            usuario=self.user_ana
+        )
+
+        # Selector por paciente y fecha
+        atencion_sel = obtener_atencion_paciente_fecha(self.paciente_lactante, date(2026, 9, 7))
+        self.assertIsNotNone(atencion_sel)
+        self.assertEqual(atencion_sel.id, atencion.id)
+
+        # Selector de atenciones del día
+        atenciones_dia = obtener_atenciones_del_dia(date(2026, 9, 7))
+        self.assertEqual(atenciones_dia.count(), 1)
+
+        # Selector de aplicaciones
+        apps_sel = obtener_aplicaciones_atencion(atencion)
+        self.assertEqual(apps_sel.count(), 2)
+
+
+# ==============================================================================
+# PRUEBAS DE PROTECCIÓN DEL HISTORIAL TRANSACCIONAL (FASE 04A.1)
+# ==============================================================================
+
+class ProteccionHistorialTransaccionalTests(TestCase):
+    """
+    Suite de pruebas para verificar la inmutabilidad histórica de configuraciones
+    utilizadas por aplicaciones registradas.
+    """
+
+    def setUp(self):
+        self.patcher = patch('django.utils.timezone.localdate', return_value=date(2026, 12, 31))
+        self.patcher.start()
+        self.addCleanup(self.patcher.stop)
+
+        self.User = get_user_model()
+        self.user_ana = self.User.objects.create_user(
+            username='ana_auditora',
+            email='ana@salud.bo',
+            password='password123'
+        )
+        perm = Permission.objects.get(codename='manage_programmatic_configuration')
+        self.user_ana.user_permissions.add(perm)
+
+        # Cargar catálogo canónico al 07/09/2026
+        cargar_catalogo_programatico_inicial(
+            vigente_desde=date(2026, 9, 7),
+            usuario=self.user_ana,
+            dry_run=False
+        )
+
+        # Paciente y aplicación histórica de prueba
+        self.paciente = Paciente.objects.create(
+            nombres="Pedro",
+            primer_apellido="Mamani",
+            fecha_nacimiento=date(2026, 1, 1),
+            sexo=SexoChoices.MASCULINO
+        )
+        self.esq_ipv_1 = EsquemaProgramatico.objects.get(
+            grupo_version__grupo_poblacional__codigo="MENOR_1",
+            dosis__intervencion__codigo="IPV",
+            dosis__codigo="1RA"
+        )
+        self.esq_penta_1 = EsquemaProgramatico.objects.get(
+            grupo_version__grupo_poblacional__codigo="MENOR_1",
+            dosis__intervencion__codigo="PENTA",
+            dosis__codigo="1RA"
+        )
+
+        # Crear aplicación real en fecha 15/10/2026
+        self.fecha_aplicacion = date(2026, 10, 15)
+        self.atencion, self.apps = registrar_atencion_vacunacion(
+            paciente=self.paciente,
+            fecha_atencion=self.fecha_aplicacion,
+            esquemas=[self.esq_ipv_1],
+            usuario=self.user_ana
+        )
+
+    def test_esquema_utilizado_rechaza_cambio_de_dosis(self):
+        """Un esquema utilizado en una aplicación no puede cambiar su dosis vinculada."""
+        self.esq_ipv_1.dosis = self.esq_penta_1.dosis
+        with self.assertRaises(ValidationError) as ctx:
+            self.esq_ipv_1.save()
+        self.assertIn("no puede modificarse estructuralmente", str(ctx.exception))
+
+    def test_esquema_utilizado_rechaza_cambio_de_grupo_version(self):
+        """Un esquema utilizado en una aplicación no puede cambiar su grupo version."""
+        otra_version = GrupoPoblacionalVersion.objects.exclude(pk=self.esq_ipv_1.grupo_version_id).first()
+        self.esq_ipv_1.grupo_version = otra_version
+        with self.assertRaises(ValidationError) as ctx:
+            self.esq_ipv_1.save()
+        self.assertIn("no puede modificarse estructuralmente", str(ctx.exception))
+
+    def test_esquema_utilizado_rechaza_cambio_de_vigente_desde(self):
+        """Un esquema utilizado en una aplicación no puede cambiar su fecha vigente_desde."""
+        self.esq_ipv_1.vigente_desde = date(2026, 9, 10)
+        with self.assertRaises(ValidationError) as ctx:
+            self.esq_ipv_1.save()
+        self.assertIn("no puede modificarse estructuralmente", str(ctx.exception))
+
+    def test_cierre_esquema_valido_e_invalido_respecto_a_aplicaciones(self):
+        """
+        El cierre de un esquema con aplicaciones existentes:
+        - Rechaza fechas anteriores a la última aplicación.
+        - Permite fechas iguales o posteriores a la última aplicación.
+        """
+        # Cierre al 14/10/2026 (anterior a la aplicación del 15/10/2026) -> rechazado
+        with self.assertRaises(ValidationError) as ctx:
+            cerrar_vigencia_esquema(
+                esquema=self.esq_ipv_1,
+                fecha_cierre=date(2026, 10, 14),
+                usuario=self.user_ana
+            )
+        self.assertIn("existen registros de vacunación aplicados el 15/10/2026", str(ctx.exception))
+
+        # Cierre al 15/10/2026 (mismo día de la aplicación) -> permitido (límites inclusivos)
+        cerrar_vigencia_esquema(
+            esquema=self.esq_ipv_1,
+            fecha_cierre=date(2026, 10, 15),
+            usuario=self.user_ana
+        )
+        self.esq_ipv_1.refresh_from_db()
+        self.assertEqual(self.esq_ipv_1.vigente_hasta, date(2026, 10, 15))
+
+    def test_grupo_version_utilizada_rechaza_cambio_estructural(self):
+        """Una versión de grupo con aplicaciones no puede alterar edad_minima, edad_maxima ni vigente_desde."""
+        version = self.esq_ipv_1.grupo_version
+
+        # 1. Modificar edad mínima
+        version.edad_minima_meses = 2
+        with self.assertRaises(ValidationError) as ctx:
+            version.save()
+        self.assertIn("no puede modificarse estructuralmente", str(ctx.exception))
+        version.refresh_from_db()
+
+        # 2. Modificar edad máxima
+        version.edad_maxima_meses = 24
+        with self.assertRaises(ValidationError) as ctx:
+            version.save()
+        self.assertIn("no puede modificarse estructuralmente", str(ctx.exception))
+        version.refresh_from_db()
+
+        # 3. Modificar vigente_desde
+        version.vigente_desde = date(2026, 9, 1)
+        with self.assertRaises(ValidationError) as ctx:
+            version.save()
+        self.assertIn("no puede modificarse estructuralmente", str(ctx.exception))
+
+    def test_cierre_grupo_version_valido_e_invalido_respecto_a_aplicaciones(self):
+        """
+        El cierre de una versión de grupo con aplicaciones:
+        - Rechaza fechas anteriores a cualquier aplicación de sus esquemas.
+        - Permite fechas iguales o posteriores.
+        """
+        version = self.esq_ipv_1.grupo_version
+
+        # Cierre al 14/10/2026 -> rechazado por la aplicación del 15/10/2026
+        with self.assertRaises(ValidationError) as ctx:
+            cerrar_vigencia_version_grupo(
+                version=version,
+                fecha_cierre=date(2026, 10, 14),
+                usuario=self.user_ana
+            )
+        self.assertIn("contiene esquemas con registros de vacunación aplicados el 15/10/2026", str(ctx.exception))
+
+        # Cierre al 20/10/2026 -> permitido
+        cerrar_vigencia_version_grupo(
+            version=version,
+            fecha_cierre=date(2026, 10, 20),
+            usuario=self.user_ana
+        )
+        version.refresh_from_db()
+        self.assertEqual(version.vigente_hasta, date(2026, 10, 20))
+
+    def test_dosis_utilizada_rechaza_cambio_de_intervencion(self):
+        """Una dosis utilizada en una aplicación no puede cambiar su intervención padre."""
+        dosis = self.esq_ipv_1.dosis
+        otra_intervencion = Intervencion.objects.exclude(pk=dosis.intervencion_id).first()
+        dosis.intervencion = otra_intervencion
+        with self.assertRaises(ValidationError) as ctx:
+            dosis.save()
+        self.assertIn("datos de identidad no pueden modificarse", str(ctx.exception))
+
+    def test_modificacion_campos_no_estructurales_permitida(self):
+        """Campos no estructurales como 'activo' u 'orden' pueden modificarse sin afectar históricos."""
+        self.esq_ipv_1.activo = False
+        self.esq_ipv_1.orden = 99
+        self.esq_ipv_1.save()
+
+        self.esq_ipv_1.refresh_from_db()
+        self.assertFalse(self.esq_ipv_1.activo)
+        self.assertEqual(self.esq_ipv_1.orden, 99)
+
+        # La reconstrucción histórica de la aplicación sigue intacta
+        self.apps[0].refresh_from_db()
+        self.assertEqual(self.apps[0].esquema_programatico, self.esq_ipv_1)
+
+    def test_atomicidad_y_cero_auditorias_en_cierre_invalido(self):
+        """Si el cierre de una versión falla por conflicto con aplicaciones, nada cambia y no se generan auditorías."""
+        version = self.esq_ipv_1.grupo_version
+        auditorias_antes = RegistroAuditoriaConfiguracion.objects.count()
+
+        with self.assertRaises(ValidationError):
+            cerrar_vigencia_version_grupo(
+                version=version,
+                fecha_cierre=date(2026, 10, 14),
+                usuario=self.user_ana
+            )
+
+        version.refresh_from_db()
+        self.assertIsNone(version.vigente_hasta)
+        self.esq_ipv_1.refresh_from_db()
+        self.assertIsNone(self.esq_ipv_1.vigente_hasta)
+
+        auditorias_despues = RegistroAuditoriaConfiguracion.objects.count()
+        self.assertEqual(auditorias_antes, auditorias_despues)
+
+
+# ==============================================================================
+# PRUEBAS DE INMUTABILIDAD DEL CATÁLOGO UTILIZADO (FASE 04A.2)
+# ==============================================================================
+
+class InmutabilidadCatalogoUtilizadoTests(TestCase):
+    """
+    Suite de pruebas para verificar la inmutabilidad de la identidad de Intervencion,
+    DosisIntervencion y GrupoPoblacional cuando ya fueron utilizados en aplicaciones reales.
+    """
+
+    def setUp(self):
+        self.patcher = patch('django.utils.timezone.localdate', return_value=date(2026, 12, 31))
+        self.patcher.start()
+        self.addCleanup(self.patcher.stop)
+
+        self.User = get_user_model()
+        self.user_ana = self.User.objects.create_user(
+            username='ana_auditora_cat',
+            email='ana@salud.bo',
+            password='password123'
+        )
+
+        # Cargar catálogo canónico al 07/09/2026
+        cargar_catalogo_programatico_inicial(
+            vigente_desde=date(2026, 9, 7),
+            usuario=self.user_ana,
+            dry_run=False
+        )
+
+        # Paciente y aplicación histórica de prueba
+        self.paciente = Paciente.objects.create(
+            nombres="Carlos",
+            primer_apellido="Condori",
+            fecha_nacimiento=date(2026, 1, 1),
+            sexo=SexoChoices.MASCULINO
+        )
+        self.esq_ipv_1 = EsquemaProgramatico.objects.get(
+            grupo_version__grupo_poblacional__codigo="MENOR_1",
+            dosis__intervencion__codigo="IPV",
+            dosis__codigo="1RA"
+        )
+        self.intervencion_ipv = self.esq_ipv_1.dosis.intervencion
+        self.dosis_ipv_1 = self.esq_ipv_1.dosis
+        self.grupo_menor_1 = self.esq_ipv_1.grupo_version.grupo_poblacional
+
+        # Registrar una aplicación histórica real
+        self.atencion, self.apps = registrar_atencion_vacunacion(
+            paciente=self.paciente,
+            fecha_atencion=date(2026, 10, 15),
+            esquemas=[self.esq_ipv_1],
+            usuario=self.user_ana
+        )
+
+    def test_intervencion_utilizada_inmutabilidad_identidad(self):
+        """Una intervención con aplicaciones no puede alterar codigo, nombre, tipo ni nombre_corto."""
+        # 1. Intento de cambio de código
+        self.intervencion_ipv.codigo = "OPV"
+        with self.assertRaises(ValidationError) as ctx:
+            self.intervencion_ipv.save()
+        self.assertIn("datos de identidad no pueden modificarse", str(ctx.exception))
+        self.intervencion_ipv.refresh_from_db()
+
+        # 2. Intento de cambio de nombre
+        self.intervencion_ipv.nombre = "Vacuna Polio Oral"
+        with self.assertRaises(ValidationError) as ctx:
+            self.intervencion_ipv.save()
+        self.assertIn("datos de identidad no pueden modificarse", str(ctx.exception))
+        self.intervencion_ipv.refresh_from_db()
+
+        # 3. Intento de cambio de tipo
+        self.intervencion_ipv.tipo = TipoIntervencion.SUPLEMENTO
+        with self.assertRaises(ValidationError) as ctx:
+            self.intervencion_ipv.save()
+        self.assertIn("datos de identidad no pueden modificarse", str(ctx.exception))
+        self.intervencion_ipv.refresh_from_db()
+
+        # 4. Cambios en campos administrativos permitidos
+        self.intervencion_ipv.descripcion = "Nueva descripción clínica autorizada"
+        self.intervencion_ipv.orden = 99
+        self.intervencion_ipv.activa = False
+        self.intervencion_ipv.save()
+
+        self.intervencion_ipv.refresh_from_db()
+        self.assertEqual(self.intervencion_ipv.descripcion, "Nueva descripción clínica autorizada")
+        self.assertEqual(self.intervencion_ipv.orden, 99)
+        self.assertFalse(self.intervencion_ipv.activa)
+
+    def test_dosis_utilizada_inmutabilidad_identidad(self):
+        """Una dosis con aplicaciones no puede alterar codigo, nombre ni intervencion."""
+        # 1. Intento de cambio de código
+        self.dosis_ipv_1.codigo = "REFUERZO"
+        with self.assertRaises(ValidationError) as ctx:
+            self.dosis_ipv_1.save()
+        self.assertIn("datos de identidad no pueden modificarse", str(ctx.exception))
+        self.dosis_ipv_1.refresh_from_db()
+
+        # 2. Intento de cambio de nombre
+        self.dosis_ipv_1.nombre = "Dosis de Refuerzo"
+        with self.assertRaises(ValidationError) as ctx:
+            self.dosis_ipv_1.save()
+        self.assertIn("datos de identidad no pueden modificarse", str(ctx.exception))
+        self.dosis_ipv_1.refresh_from_db()
+
+        # 3. Intento de cambio de intervención
+        otra_intervencion = Intervencion.objects.exclude(pk=self.intervencion_ipv.pk).first()
+        self.dosis_ipv_1.intervencion = otra_intervencion
+        with self.assertRaises(ValidationError) as ctx:
+            self.dosis_ipv_1.save()
+        self.assertIn("datos de identidad no pueden modificarse", str(ctx.exception))
+        self.dosis_ipv_1.refresh_from_db()
+
+        # 4. Cambios en campos administrativos permitidos
+        self.dosis_ipv_1.orden = 88
+        self.dosis_ipv_1.activa = False
+        self.dosis_ipv_1.save()
+
+        self.dosis_ipv_1.refresh_from_db()
+        self.assertEqual(self.dosis_ipv_1.orden, 88)
+        self.assertFalse(self.dosis_ipv_1.activa)
+
+    def test_grupo_poblacional_utilizado_inmutabilidad_identidad(self):
+        """Un grupo poblacional con aplicaciones no puede alterar codigo ni nombre."""
+        # 1. Intento de cambio de código
+        self.grupo_menor_1.codigo = "MAYOR_60"
+        with self.assertRaises(ValidationError) as ctx:
+            self.grupo_menor_1.save()
+        self.assertIn("datos de identidad no pueden modificarse", str(ctx.exception))
+        self.grupo_menor_1.refresh_from_db()
+
+        # 2. Intento de cambio de nombre
+        self.grupo_menor_1.nombre = "Adultos Mayores de 60 años"
+        with self.assertRaises(ValidationError) as ctx:
+            self.grupo_menor_1.save()
+        self.assertIn("datos de identidad no pueden modificarse", str(ctx.exception))
+        self.grupo_menor_1.refresh_from_db()
+
+        # 3. Cambios en campos administrativos permitidos
+        self.grupo_menor_1.descripcion = "Población infantil prioritaria"
+        self.grupo_menor_1.orden = 77
+        self.grupo_menor_1.activo = False
+        self.grupo_menor_1.save()
+
+        self.grupo_menor_1.refresh_from_db()
+        self.assertEqual(self.grupo_menor_1.descripcion, "Población infantil prioritaria")
+        self.assertEqual(self.grupo_menor_1.orden, 77)
+        self.assertFalse(self.grupo_menor_1.activo)
+
+    def test_desactivacion_total_preserva_reconstruccion_historica(self):
+        """
+        La desactivación completa (Intervencion, Dosis, Grupo, Esquema) oculta operativamente
+        los elementos pero preserva intacta la lectura y relaciones de aplicaciones históricas.
+        """
+        self.intervencion_ipv.activa = False
+        self.intervencion_ipv.save()
+
+        self.dosis_ipv_1.activa = False
+        self.dosis_ipv_1.save()
+
+        self.grupo_menor_1.activo = False
+        self.grupo_menor_1.save()
+
+        self.esq_ipv_1.activo = False
+        self.esq_ipv_1.save()
+
+        # 1. Consulta histórica de la atención
+        atencion_recuperada = obtener_atencion_paciente_fecha(self.paciente, date(2026, 10, 15))
+        self.assertIsNotNone(atencion_recuperada)
+
+        # 2. Lectura fiel de las aplicaciones
+        apps = obtener_aplicaciones_atencion(atencion_recuperada)
+        self.assertEqual(apps.count(), 1)
+        app = apps.first()
+        self.assertEqual(app.dosis.intervencion.codigo, "IPV")
+        self.assertEqual(app.dosis.codigo, "1RA")
+        self.assertEqual(app.esquema_programatico.grupo_poblacional.codigo, "MENOR_1")
+
+
+# ==============================================================================
+# PRUEBAS DE LA INTERFAZ DEL REGISTRO DIARIO (FASE 04B)
+# ==============================================================================
+
+class RegistroDiarioInterfaceTests(TestCase):
+    """
+    Suite de pruebas para la interfaz y endpoints del Registro Diario de Vacunación.
+    Cubre: acceso y permisos, búsqueda, alta rápida de paciente, selector de catálogo,
+    grupos etarios y especiales, prevención de duplicados, guardado múltiple y trazabilidad.
+    """
+
+    def setUp(self):
+        self.patcher = patch('django.utils.timezone.localdate', return_value=date(2026, 9, 7))
+        self.patcher.start()
+        self.addCleanup(self.patcher.stop)
+
+        self.User = get_user_model()
+        from django.contrib.auth.models import Permission
+
+        # 1. Usuario con permisos completos de registro
+        self.user_registrador = self.User.objects.create_user(
+            username='registrador_full',
+            email='registrador@salud.bo',
+            password='password123'
+        )
+        for codename in ['add_atencionvacunacion', 'view_atencionvacunacion']:
+            perm = Permission.objects.get(codename=codename, content_type__app_label='vacunacion')
+            self.user_registrador.user_permissions.add(perm)
+        for codename in ['add_paciente', 'view_paciente']:
+            perm = Permission.objects.get(codename=codename, content_type__app_label='pacientes')
+            self.user_registrador.user_permissions.add(perm)
+
+        # 2. Usuario sin permiso para crear pacientes
+        self.user_solo_vacunador = self.User.objects.create_user(
+            username='vacunador_sin_pacientes',
+            email='vacunador@salud.bo',
+            password='password123'
+        )
+        perm = Permission.objects.get(codename='add_atencionvacunacion', content_type__app_label='vacunacion')
+        self.user_solo_vacunador.user_permissions.add(perm)
+
+        # 3. Usuario sin ningún permiso
+        self.user_sin_permiso = self.User.objects.create_user(
+            username='usuario_invitado',
+            email='invitado@salud.bo',
+            password='password123'
+        )
+
+        # Cargar catálogo inicial oficial al 07/09/2026
+        cargar_catalogo_programatico_inicial(
+            vigente_desde=date(2026, 9, 7),
+            usuario=self.user_registrador,
+            dry_run=False
+        )
+
+        # Crear pacientes de prueba
+        self.paciente_bebe = Paciente.objects.create(
+            nombres="Lucas",
+            primer_apellido="Aramayo",
+            segundo_apellido="Flores",
+            ci="8899001",
+            celular="71122334",
+            fecha_nacimiento=date(2026, 1, 7),  # 8 meses al 07/09/2026
+            sexo=SexoChoices.MASCULINO
+        )
+        self.paciente_sin_ci = Paciente.objects.create(
+            nombres="Elena",
+            primer_apellido="Quispe",
+            ci=None,
+            celular="71122334",  # Mismo celular compartido
+            fecha_nacimiento=date(2022, 9, 7),  # 4 años al 07/09/2026
+            sexo=SexoChoices.FEMENINO
+        )
+
+    def test_acceso_y_permisos_pantalla_principal(self):
+        """Verifica control de acceso para la vista principal del registro diario."""
+        url = reverse('vacunacion:registro_diario')
+
+        # 1. Anónimo -> Redirigido a login
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn('/accounts/login/', resp.url)
+
+        # 2. Sin permiso -> 403 Forbidden
+        self.client.force_login(self.user_sin_permiso)
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 403)
+
+        # 3. Con permiso -> 200 OK
+        self.client.force_login(self.user_registrador)
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Registro Diario de Vacunación")
+
+    def test_busqueda_pacientes_htmx(self):
+        """Prueba la búsqueda flexible por CI, nombres, apellidos y celular."""
+        self.client.force_login(self.user_registrador)
+        url = reverse('vacunacion:registro_buscar_pacientes')
+
+        # 1. Menos de 2 caracteres -> No devuelve lista
+        resp = self.client.get(f"{url}?q=L")
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, "Lucas Aramayo")
+
+        # 2. Por CI
+        resp = self.client.get(f"{url}?q=8899")
+        self.assertContains(resp, "Lucas Aramayo")
+        self.assertContains(resp, "CI: 8899001")
+
+        # 3. Por Apellido
+        resp = self.client.get(f"{url}?q=Aramayo")
+        self.assertContains(resp, "Lucas Aramayo")
+
+        # 4. Por Celular compartido
+        resp = self.client.get(f"{url}?q=71122334")
+        self.assertContains(resp, "Lucas Aramayo")
+        self.assertContains(resp, "Elena Quispe")
+
+        # 5. Paciente sin CI
+        resp = self.client.get(f"{url}?q=Elena")
+        self.assertContains(resp, "Elena Quispe")
+        self.assertContains(resp, "Sin CI")
+
+        # 6. Sin coincidencias
+        resp = self.client.get(f"{url}?q=NombreInexistente")
+        self.assertContains(resp, "No se encontraron pacientes")
+        self.assertContains(resp, "Registrar nuevo paciente")
+
+    def test_creacion_rapida_paciente_modal(self):
+        """Verifica la creación rápida y selección automática de un paciente."""
+        self.client.force_login(self.user_registrador)
+        url = reverse('vacunacion:registro_crear_paciente')
+
+        # 1. GET abre el modal con el formulario
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "form-nuevo-paciente")
+
+        # 2. POST inválido (fecha de nacimiento en el futuro)
+        post_data = {
+            'nombres': 'Bebé',
+            'primer_apellido': 'Futuro',
+            'fecha_nacimiento': '2027-01-01',
+            'sexo': 'M',
+            'fecha_atencion': '2026-09-07'
+        }
+        resp = self.client.post(url, data=post_data)
+        self.assertEqual(resp.status_code, 422)
+        self.assertContains(resp, "no puede estar en el futuro", status_code=422)
+
+        # 3. POST válido -> Paciente creado y retornado en el panel de trabajo
+        post_data['fecha_nacimiento'] = '2026-03-01'
+        post_data['ci'] = '99001122'
+        resp = self.client.post(url, data=post_data)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Bebé Futuro")
+        self.assertIn('HX-Trigger', resp.headers)
+        self.assertTrue(Paciente.objects.filter(ci='99001122').exists())
+
+        # 4. Usuario sin permiso 'pacientes.add_paciente' es rechazado con 403
+        self.client.force_login(self.user_solo_vacunador)
+        resp = self.client.post(url, data=post_data)
+        self.assertEqual(resp.status_code, 403)
+
+    def test_selector_catalogo_para_fecha_sin_configuracion_y_proxima_fecha(self):
+        """Selector detecta cuando no hay configuración para una fecha y obtiene la próxima desde BD."""
+        # Al 01/09/2026 (antes del 07/09/2026) no hay configuración
+        data = obtener_catalogo_disponible_para_paciente(self.paciente_bebe, date(2026, 9, 1))
+        self.assertFalse(data['tiene_configuracion'])
+        self.assertEqual(data['proxima_vigencia_desde'], date(2026, 9, 7))
+
+        # Al 07/09/2026 ya hay configuración
+        data_vigente = obtener_catalogo_disponible_para_paciente(self.paciente_bebe, date(2026, 9, 7))
+        self.assertTrue(data_vigente['tiene_configuracion'])
+        self.assertIsNone(data_vigente['proxima_vigencia_desde'])
+
+    def test_selector_catalogo_filtra_esquemas_por_edad(self):
+        """El selector separa grupos etarios compatibles y grupos especiales."""
+        # Bebé de 8 meses al 07/09/2026
+        data_bebe = obtener_catalogo_disponible_para_paciente(self.paciente_bebe, date(2026, 9, 7))
+        grupos_codigos_bebe = [g['grupo'].codigo for g in data_bebe['grupos_etarios']]
+        self.assertIn("MENOR_1", grupos_codigos_bebe)
+        self.assertNotIn("4_ANIOS", grupos_codigos_bebe)
+        self.assertNotIn("MAYOR_60", grupos_codigos_bebe)
+
+        # Niña de 4 años al 07/09/2026
+        data_nina = obtener_catalogo_disponible_para_paciente(self.paciente_sin_ci, date(2026, 9, 7))
+        grupos_codigos_nina = [g['grupo'].codigo for g in data_nina['grupos_etarios']]
+        self.assertIn("4_ANIOS", grupos_codigos_nina)
+        self.assertNotIn("MENOR_1", grupos_codigos_nina)
+
+        # Grupos especiales separados (sin rango etario)
+        grupos_esp_codigos = [g['grupo'].codigo for g in data_bebe['grupos_especiales']]
+        self.assertIn("POBLACION_NO_OBJETO", grupos_esp_codigos)
+        self.assertIn("COVID", grupos_esp_codigos)
+
+    def test_guardado_multiple_atencion_y_reutilizacion(self):
+        """
+        Prueba el flujo de guardado de múltiples intervenciones vía POST HTMX
+        y la posterior adición de una nueva dosis sobre la misma atención.
+        """
+        self.client.force_login(self.user_registrador)
+        url = reverse('vacunacion:registro_guardar_atencion')
+
+        esq_ipv = EsquemaProgramatico.objects.get(
+            grupo_version__grupo_poblacional__codigo="MENOR_1",
+            dosis__intervencion__codigo="IPV",
+            dosis__codigo="1RA"
+        )
+        esq_penta = EsquemaProgramatico.objects.get(
+            grupo_version__grupo_poblacional__codigo="MENOR_1",
+            dosis__intervencion__codigo="PENTA",
+            dosis__codigo="1RA"
+        )
+        esq_neumo = EsquemaProgramatico.objects.get(
+            grupo_version__grupo_poblacional__codigo="MENOR_1",
+            dosis__intervencion__codigo="NEUMOCOCICA",
+            dosis__codigo="1RA"
+        )
+
+        # 1. Guardar 3 dosis simultáneamente
+        post_data = {
+            'paciente_id': self.paciente_bebe.id,
+            'fecha_atencion': '2026-09-07',
+            'esquemas': [esq_ipv.id, esq_penta.id, esq_neumo.id],
+            'observaciones': 'Primera dosis del lactante'
+        }
+        resp = self.client.post(url, data=post_data)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Atención registrada exitosamente")
+        self.assertEqual(resp.headers.get('HX-Trigger'), 'atencionGuardada')
+
+        # Verificar en base de datos: 1 atención y 3 aplicaciones
+        self.assertEqual(AtencionVacunacion.objects.filter(paciente=self.paciente_bebe).count(), 1)
+        atencion = AtencionVacunacion.objects.get(paciente=self.paciente_bebe)
+        self.assertEqual(atencion.aplicaciones.count(), 3)
+
+        # 2. Agregar una cuarta dosis (ROTAVIRUS 1RA) en una segunda operación sobre el mismo día
+        esq_rota = EsquemaProgramatico.objects.get(
+            grupo_version__grupo_poblacional__codigo="MENOR_1",
+            dosis__intervencion__codigo="ROTAVIRUS",
+            dosis__codigo="1RA"
+        )
+        post_data_2 = {
+            'paciente_id': self.paciente_bebe.id,
+            'fecha_atencion': '2026-09-07',
+            'esquemas': [esq_rota.id],
+        }
+        resp2 = self.client.post(url, data=post_data_2)
+        self.assertEqual(resp2.status_code, 200)
+
+        # Sigue existiendo exactamente 1 atención y ahora 4 aplicaciones
+        self.assertEqual(AtencionVacunacion.objects.filter(paciente=self.paciente_bebe).count(), 1)
+        atencion.refresh_from_db()
+        self.assertEqual(atencion.aplicaciones.count(), 4)
+
+    def test_dosis_ya_registrada_aparece_deshabilitada(self):
+        """Una dosis ya aplicada en el día aparece como ya registrada en el panel."""
+        self.client.force_login(self.user_registrador)
+        esq_ipv = EsquemaProgramatico.objects.get(
+            grupo_version__grupo_poblacional__codigo="MENOR_1",
+            dosis__intervencion__codigo="IPV",
+            dosis__codigo="1RA"
+        )
+
+        registrar_atencion_vacunacion(
+            paciente=self.paciente_bebe,
+            fecha_atencion=date(2026, 9, 7),
+            esquemas=[esq_ipv],
+            usuario=self.user_registrador
+        )
+
+        # Consultar el panel HTMX del paciente
+        url = reverse('vacunacion:registro_paciente_panel')
+        resp = self.client.get(f"{url}?paciente_id={self.paciente_bebe.id}&fecha_atencion=2026-09-07")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "disabled")
+        self.assertContains(resp, "Registrada")
+
+    def test_tabla_registro_dia_y_detalle_modal(self):
+        """Verifica la tabla de atenciones del día y el modal de detalle de aplicaciones."""
+        self.client.force_login(self.user_registrador)
+        esq_ipv = EsquemaProgramatico.objects.get(
+            grupo_version__grupo_poblacional__codigo="MENOR_1",
+            dosis__intervencion__codigo="IPV",
+            dosis__codigo="1RA"
+        )
+
+        atencion, _ = registrar_atencion_vacunacion(
+            paciente=self.paciente_bebe,
+            fecha_atencion=date(2026, 9, 7),
+            esquemas=[esq_ipv],
+            usuario=self.user_registrador
+        )
+
+        # 1. Tabla del Registro del Día
+        url_tabla = reverse('vacunacion:registro_atenciones_dia')
+        resp_tabla = self.client.get(f"{url_tabla}?fecha_atencion=2026-09-07")
+        self.assertEqual(resp_tabla.status_code, 200)
+        self.assertContains(resp_tabla, "Hora registro")
+        self.assertContains(resp_tabla, "Creada por")
+        self.assertContains(resp_tabla, "Lucas Aramayo")
+        self.assertContains(resp_tabla, "IPV")
+
+        # 2. Modal de Detalle
+        url_detalle = reverse('vacunacion:registro_detalle_atencion', kwargs={'pk': atencion.pk})
+        resp_detalle = self.client.get(url_detalle)
+        self.assertEqual(resp_detalle.status_code, 200)
+        self.assertContains(resp_detalle, "Detalle de Atención")
+        self.assertContains(resp_detalle, "registrador_full")
+        self.assertContains(resp_detalle, "Menores de 1 año")
+
+    def test_post_manipulado_esquema_incompatible_etariamente(self):
+        """Si un usuario manipula el POST enviando un esquema de otra edad, el servicio y vista lo rechazan."""
+        self.client.force_login(self.user_registrador)
+        url = reverse('vacunacion:registro_guardar_atencion')
+
+        # Paciente bebé de 8 meses intentando recibir dosis exclusiva de 4 años (SRP 2DA)
+        esq_srp_4a = EsquemaProgramatico.objects.get(
+            grupo_version__grupo_poblacional__codigo="4_ANIOS",
+            dosis__intervencion__codigo="SRP",
+            dosis__codigo="2DA"
+        )
+
+        post_data = {
+            'paciente_id': self.paciente_bebe.id,
+            'fecha_atencion': '2026-09-07',
+            'esquemas': [esq_srp_4a.id]
+        }
+        resp = self.client.post(url, data=post_data)
+        self.assertEqual(resp.status_code, 422)
+        self.assertContains(resp, "Incompatibilidad etaria", status_code=422)
+        self.assertEqual(AtencionVacunacion.objects.filter(paciente=self.paciente_bebe).count(), 0)
+
+    def test_post_sin_esquemas_lista_vacia(self):
+        """Un intento de guardar sin seleccionar intervenciones es rechazado con mensaje amigable."""
+        self.client.force_login(self.user_registrador)
+        url = reverse('vacunacion:registro_guardar_atencion')
+
+        post_data = {
+            'paciente_id': self.paciente_bebe.id,
+            'fecha_atencion': '2026-09-07',
+            'esquemas': []
+        }
+        resp = self.client.post(url, data=post_data)
+        self.assertEqual(resp.status_code, 422)
+        self.assertContains(resp, "Seleccione al menos una intervención", status_code=422)
+        self.assertEqual(AtencionVacunacion.objects.filter(paciente=self.paciente_bebe).count(), 0)
+
+    def test_post_manipulado_misma_dosis_bajo_dos_esquemas(self):
+        """Si se envían dos esquemas que referencian a la misma DosisIntervencion, se rechaza atómicamente."""
+        self.client.force_login(self.user_registrador)
+        url = reverse('vacunacion:registro_guardar_atencion')
+
+        # Esquema A: IPV 1RA en Menores de 1 año
+        esq_a = EsquemaProgramatico.objects.get(
+            grupo_version__grupo_poblacional__codigo="MENOR_1",
+            dosis__intervencion__codigo="IPV",
+            dosis__codigo="1RA"
+        )
+        # Esquema B: Crear temporalmente esquema para la misma dosis en Población No Objeto
+        version_pno = GrupoPoblacionalVersion.objects.get(
+            grupo_poblacional__codigo="POBLACION_NO_OBJETO"
+        )
+        esq_b = EsquemaProgramatico.objects.create(
+            grupo_version=version_pno,
+            dosis=esq_a.dosis,
+            vigente_desde=date(2026, 9, 7)
+        )
+
+        post_data = {
+            'paciente_id': self.paciente_bebe.id,
+            'fecha_atencion': '2026-09-07',
+            'esquemas': [esq_a.id, esq_b.id]
+        }
+        resp = self.client.post(url, data=post_data)
+        self.assertEqual(resp.status_code, 422)
+        self.assertContains(resp, "está duplicada", status_code=422)
+        self.assertEqual(AtencionVacunacion.objects.filter(paciente=self.paciente_bebe).count(), 0)
+
+    def test_permisos_post_manipulados_directos(self):
+        """Verifica que usuarios sin permisos específicos reciban 403 Forbidden al hacer POST directo."""
+        # 1. Sin add_atencionvacunacion -> 403 en guardar atención
+        self.client.force_login(self.user_sin_permiso)
+        url_guardar = reverse('vacunacion:registro_guardar_atencion')
+        resp = self.client.post(url_guardar, data={'paciente_id': self.paciente_bebe.id})
+        self.assertEqual(resp.status_code, 403)
+
+        # 2. Sin add_paciente -> 403 en crear paciente
+        self.client.force_login(self.user_solo_vacunador)
+        url_crear_paciente = reverse('vacunacion:registro_crear_paciente')
+        resp = self.client.post(url_crear_paciente, data={'nombres': 'Test'})
+        self.assertEqual(resp.status_code, 403)
+
+
+
+
+
 

@@ -1,0 +1,95 @@
+<form hx-post="{% url 'vacunacion:registro_crear_paciente' %}"
+      hx-target="#panel-trabajo"
+      hx-indicator="#nuevo-paciente-spinner"
+      hx-include="#fecha_atencion"
+      id="form-nuevo-paciente">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+    <div class="alert alert-danger p-2 small mb-3">
+        {{ form.non_field_errors }}
+    </div>
+    {% endif %}
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label for="{{ form.nombres.id_for_label }}" class="form-label small fw-semibold text-secondary">
+                Nombres <span class="text-danger">*</span>
+            </label>
+            {{ form.nombres }}
+            {% if form.nombres.errors %}
+                <div class="text-danger small mt-1">{{ form.nombres.errors }}</div>
+            {% endif %}
+        </div>
+
+        <div class="col-md-6">
+            <label for="{{ form.primer_apellido.id_for_label }}" class="form-label small fw-semibold text-secondary">
+                Primer Apellido <span class="text-danger">*</span>
+            </label>
+            {{ form.primer_apellido }}
+            {% if form.primer_apellido.errors %}
+                <div class="text-danger small mt-1">{{ form.primer_apellido.errors }}</div>
+            {% endif %}
+        </div>
+
+        <div class="col-md-6">
+            <label for="{{ form.segundo_apellido.id_for_label }}" class="form-label small fw-semibold text-secondary">
+                Segundo Apellido <span class="text-muted">(opcional)</span>
+            </label>
+            {{ form.segundo_apellido }}
+            {% if form.segundo_apellido.errors %}
+                <div class="text-danger small mt-1">{{ form.segundo_apellido.errors }}</div>
+            {% endif %}
+        </div>
+
+        <div class="col-md-6">
+            <label for="{{ form.ci.id_for_label }}" class="form-label small fw-semibold text-secondary">
+                Cédula de Identidad (C.I.) <span class="text-muted">(opcional)</span>
+            </label>
+            {{ form.ci }}
+            {% if form.ci.errors %}
+                <div class="text-danger small mt-1">{{ form.ci.errors }}</div>
+            {% endif %}
+        </div>
+
+        <div class="col-md-6">
+            <label for="{{ form.fecha_nacimiento.id_for_label }}" class="form-label small fw-semibold text-secondary">
+                Fecha de Nacimiento <span class="text-danger">*</span>
+            </label>
+            {{ form.fecha_nacimiento }}
+            {% if form.fecha_nacimiento.errors %}
+                <div class="text-danger small mt-1">{{ form.fecha_nacimiento.errors }}</div>
+            {% endif %}
+        </div>
+
+        <div class="col-md-6">
+            <label for="{{ form.sexo.id_for_label }}" class="form-label small fw-semibold text-secondary">
+                Sexo <span class="text-danger">*</span>
+            </label>
+            {{ form.sexo }}
+            {% if form.sexo.errors %}
+                <div class="text-danger small mt-1">{{ form.sexo.errors }}</div>
+            {% endif %}
+        </div>
+
+        <div class="col-md-6">
+            <label for="{{ form.celular.id_for_label }}" class="form-label small fw-semibold text-secondary">
+                Celular / Teléfono <span class="text-muted">(opcional)</span>
+            </label>
+            {{ form.celular }}
+            {% if form.celular.errors %}
+                <div class="text-danger small mt-1">{{ form.celular.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="mt-4 pt-3 border-top d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-light border px-3" data-bs-dismiss="modal">
+            Cancelar
+        </button>
+        <button type="submit" class="btn btn-primary px-4 fw-bold">
+            <span id="nuevo-paciente-spinner" class="spinner-border spinner-border-sm me-1 htmx-indicator" role="status"></span>
+            <i class="bi bi-person-check-fill me-1"></i>Guardar y Seleccionar
+        </button>
+    </div>
+</form>

@@ -1,0 +1,86 @@
+<div class="modal-header bg-light border-bottom">
+    <h5 class="modal-title fw-bold text-dark">
+        <i class="bi bi-info-circle-fill text-primary me-2"></i>Detalle de Atención
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+</div>
+
+<div class="modal-body p-4">
+    <!-- RESUMEN DE LA CABECERA DE ATENCIÓN -->
+    <div class="card bg-light border-0 p-3 mb-3">
+        <div class="row g-2">
+            <div class="col-sm-6">
+                <span class="text-muted small d-block">Paciente:</span>
+                <strong class="text-dark fs-6">{{ atencion.paciente.nombre_completo }}</strong>
+                <div class="small text-muted">
+                    {% if atencion.paciente.ci %}CI: {{ atencion.paciente.ci }} · {% endif %}
+                    Edad en atención: <strong>{{ atencion.edad_paciente }}</strong>
+                </div>
+            </div>
+            <div class="col-sm-6 text-sm-end">
+                <span class="text-muted small d-block">Fecha de Atención:</span>
+                <strong class="text-primary fs-6">{{ atencion.fecha_atencion|date:'d/m/Y' }}</strong>
+                <div class="small text-muted">
+                    Atención iniciada por <strong>{{ atencion.creada_por.username }}</strong> a las {{ atencion.created_at|date:'H:i' }}
+                </div>
+            </div>
+        </div>
+        {% if atencion.observaciones %}
+        <div class="mt-2 pt-2 border-top text-muted small">
+            <i class="bi bi-chat-left-text me-1 text-secondary"></i><strong>Observaciones:</strong> {{ atencion.observaciones }}
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- TABLA DE APLICACIONES REGISTRADAS -->
+    <h6 class="fw-bold text-secondary mb-2">
+        <i class="bi bi-shield-check me-1 text-success"></i>Dosis e Intervenciones Registradas ({{ aplicaciones.count }})
+    </h6>
+    <div class="table-responsive border rounded-3">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light text-secondary">
+                <tr>
+                    <th scope="col">Intervención / Dosis</th>
+                    <th scope="col">Grupo Normativo</th>
+                    <th scope="col">Registrado por</th>
+                    <th scope="col">Hora registro</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for app in aplicaciones %}
+                <tr>
+                    <td>
+                        <strong class="text-dark">{{ app.dosis.intervencion.nombre }}</strong>
+                        <div class="text-muted small">{{ app.dosis.nombre }} ({{ app.dosis.codigo }})</div>
+                    </td>
+                    <td>
+                        <span class="badge bg-light text-dark border">
+                            {{ app.esquema_programatico.grupo_version.grupo_poblacional.nombre }}
+                        </span>
+                    </td>
+                    <td>
+                        <i class="bi bi-person-badge me-1 text-muted"></i>{{ app.registrado_por.username }}
+                    </td>
+                    <td>
+                        <span class="badge bg-light text-secondary border">
+                            <i class="bi bi-clock me-1 text-muted"></i>{{ app.created_at|date:'H:i:s' }}
+                        </span>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="4" class="text-center py-3 text-muted">
+                        No hay aplicaciones registradas para esta atención.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal-footer border-top bg-light">
+    <button type="button" class="btn btn-secondary btn-sm px-3 rounded-pill" data-bs-dismiss="modal">
+        Cerrar
+    </button>
+</div>

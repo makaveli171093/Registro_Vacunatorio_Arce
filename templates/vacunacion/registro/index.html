@@ -1,0 +1,222 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Registro Diario de Vacunación | Sistema PAI{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- ENCABEZADO INSTITUCIONAL Y SELECTOR DE FECHA -->
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body py-3 px-4">
+            <div class="row align-items-center">
+                <div class="col-md-7">
+                    <h4 class="mb-1 fw-bold text-primary">
+                        <i class="bi bi-journal-medical me-2"></i>Registro Diario de Vacunación
+                    </h4>
+                    <p class="text-muted small mb-0">
+                        Atención y registro rápido de vacunación ambulatoria e intervenciones de salud.
+                    </p>
+                </div>
+                <div class="col-md-5 mt-2 mt-md-0">
+                    <div class="d-flex align-items-center justify-content-md-end gap-2">
+                        <label for="fecha_atencion" class="form-label mb-0 fw-semibold text-secondary small text-nowrap">
+                            <i class="bi bi-calendar-event me-1"></i>Fecha de Atención:
+                        </label>
+                        <input type="date"
+                               id="fecha_atencion"
+                               name="fecha_atencion"
+                               class="form-control form-control-sm w-auto fw-bold"
+                               value="{{ fecha_atencion|date:'Y-m-d' }}"
+                               max="{{ hoy|date:'Y-m-d' }}"
+                               hx-get="{% url 'vacunacion:registro_paciente_panel' %}"
+                               hx-target="#panel-trabajo"
+                               hx-include="#hidden-paciente-id, #fecha_atencion"
+                               hx-indicator="#fecha-spinner"
+                               onchange="actualizarFechaGlobal(this.value)">
+                        <div id="fecha-spinner" class="spinner-border spinner-border-sm text-primary htmx-indicator" role="status">
+                            <span class="visually-hidden">Cargando...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CUERPO PRINCIPAL EN DOS PANELES -->
+    <div class="row g-3">
+
+        <!-- PANEL IZQUIERDO: BÚSQUEDA Y GESTIÓN DE PACIENTES -->
+        <div class="col-lg-4 col-xl-4">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold text-secondary">
+                        <i class="bi bi-person-search me-1"></i>Paciente
+                    </h6>
+                    {% if can_add_paciente %}
+                    <button type="button"
+                            class="btn btn-outline-primary btn-sm rounded-pill"
+                            data-bs-toggle="modal"
+                            data-bs-target="#modalNuevoPaciente">
+                        <i class="bi bi-person-plus-fill me-1"></i>Nuevo Paciente
+                    </button>
+                    {% endif %}
+                </div>
+                <div class="card-body p-3">
+                    <!-- Buscador HTMX -->
+                    {% include 'vacunacion/registro/_busqueda_pacientes.html' %}
+
+                    <!-- Resultados de Búsqueda -->
+                    <div id="resultados-busqueda" class="mt-2"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PANEL DERECHO: TRABAJO (PACIENTE SELECCIONADO + INTERVENCIONES DISPONIBLES) -->
+        <div class="col-lg-8 col-xl-8">
+            <input type="hidden" id="hidden-paciente-id" name="paciente_id" value="">
+            <div id="panel-trabajo">
+                {% include 'vacunacion/registro/_panel_trabajo.html' %}
+            </div>
+        </div>
+    </div>
+
+    <!-- SECCIÓN INFERIOR: REGISTRO DE ATENCIONES DEL DÍA -->
+    <div class="card shadow-sm border-0 mt-4">
+        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+            <div>
+                <h6 class="mb-0 fw-bold text-dark">
+                    <i class="bi bi-list-check me-2 text-primary"></i>Registro del Día
+                    <span class="badge bg-light text-primary border ms-2" id="badge-fecha-atencion">
+                        {{ fecha_atencion|date:'d/m/Y' }}
+                    </span>
+                </h6>
+            </div>
+            <button class="btn btn-sm btn-light border"
+                    hx-get="{% url 'vacunacion:registro_atenciones_dia' %}"
+                    hx-include="#fecha_atencion"
+                    hx-target="#contenedor-tabla-registro-dia"
+                    title="Actualizar listado">
+                <i class="bi bi-arrow-clockwise me-1"></i>Refrescar
+            </button>
+        </div>
+        <div class="card-body p-0" id="contenedor-tabla-registro-dia"
+             hx-get="{% url 'vacunacion:registro_atenciones_dia' %}"
+             hx-include="#fecha_atencion"
+             hx-trigger="atencionGuardada from:body">
+            {% include 'vacunacion/registro/_tabla_registro_dia.html' %}
+        </div>
+    </div>
+
+</div>
+
+<!-- MODAL NUEVO PACIENTE -->
+<div class="modal fade" id="modalNuevoPaciente" tabindex="-1" aria-labelledby="modalNuevoPacienteLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold" id="modalNuevoPacienteLabel">
+                    <i class="bi bi-person-plus-fill me-2"></i>Registrar Nuevo Paciente
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-4" id="modal-nuevo-paciente-body">
+                {% include 'vacunacion/registro/_modal_nuevo_paciente.html' %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL DETALLE DE ATENCIÓN -->
+<div class="modal fade" id="modalDetalleAtencion" tabindex="-1" aria-labelledby="modalDetalleAtencionLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow" id="modal-detalle-atencion-content">
+            <!-- Cargado dinámicamente vía HTMX -->
+        </div>
+    </div>
+</div>
+
+<script>
+    function actualizarFechaGlobal(nuevaFecha) {
+        document.getElementById('badge-fecha-atencion').innerText = nuevaFecha.split('-').reverse().join('/');
+        htmx.trigger('#contenedor-tabla-registro-dia', 'atencionGuardada');
+    }
+
+    function seleccionarPaciente(id) {
+        document.getElementById('hidden-paciente-id').value = id;
+        document.getElementById('resultados-busqueda').innerHTML = '';
+        var inputBusqueda = document.getElementById('input-busqueda-paciente');
+        if (inputBusqueda) {
+            inputBusqueda.value = '';
+        }
+        var fecha = document.getElementById('fecha_atencion').value;
+        htmx.ajax('GET', '{% url "vacunacion:registro_paciente_panel" %}?paciente_id=' + id + '&fecha_atencion=' + fecha, {
+            target: '#panel-trabajo',
+            swap: 'innerHTML'
+        });
+    }
+
+    function deseleccionarPaciente() {
+        document.getElementById('hidden-paciente-id').value = '';
+        var fecha = document.getElementById('fecha_atencion').value;
+        htmx.ajax('GET', '{% url "vacunacion:registro_paciente_panel" %}?fecha_atencion=' + fecha, {
+            target: '#panel-trabajo',
+            swap: 'innerHTML'
+        });
+    }
+
+    // Escucha de creación exitosa de paciente para cerrar el modal
+    document.body.addEventListener('pacienteCreado', function(evt) {
+        var modalEl = document.getElementById('modalNuevoPaciente');
+        var modalInstance = bootstrap.Modal.getInstance(modalEl);
+        if (modalInstance) {
+            modalInstance.hide();
+        }
+        if (evt.detail && evt.detail.paciente_id) {
+            document.getElementById('hidden-paciente-id').value = evt.detail.paciente_id;
+        }
+    });
+
+    // Control de selección múltiple y prevención de selección duplicada por DosisIntervencion
+    document.addEventListener('change', function(e) {
+        if (e.target && e.target.classList.contains('checkbox-esquema')) {
+            var dosisId = e.target.getAttribute('data-dosis-id');
+            var isChecked = e.target.checked;
+            
+            // Buscar otros checkboxes con la misma dosis en otros grupos
+            var otros = document.querySelectorAll('.checkbox-esquema[data-dosis-id="' + dosisId + '"]');
+            otros.forEach(function(cb) {
+                if (cb !== e.target && !cb.hasAttribute('data-ya-registrada')) {
+                    if (isChecked) {
+                        cb.disabled = true;
+                        cb.parentElement.classList.add('opacity-50');
+                        var helpText = cb.parentElement.querySelector('.msg-dosis-duplicada');
+                        if (helpText) helpText.classList.remove('d-none');
+                    } else {
+                        cb.disabled = false;
+                        cb.parentElement.classList.remove('opacity-50');
+                        var helpText = cb.parentElement.querySelector('.msg-dosis-duplicada');
+                        if (helpText) helpText.classList.add('d-none');
+                    }
+                }
+            });
+
+            // Actualizar contador
+            actualizarContadorSeleccionadas();
+        }
+    });
+
+    function actualizarContadorSeleccionadas() {
+        var seleccionadas = document.querySelectorAll('.checkbox-esquema:checked').length;
+        var btnGuardar = document.getElementById('btn-guardar-atencion');
+        var badgeContador = document.getElementById('badge-contador-seleccionadas');
+        
+        if (badgeContador) {
+            badgeContador.innerText = seleccionadas;
+        }
+        if (btnGuardar) {
+            btnGuardar.disabled = (seleccionadas === 0);
+        }
+    }
+</script>
+{% endblock %}

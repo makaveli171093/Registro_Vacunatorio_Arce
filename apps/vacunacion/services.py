@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-from django.db import transaction, models
+from django.db import transaction, models, IntegrityError
 from django.core.exceptions import ValidationError
 from apps.auditoria.services import registrar_auditoria_configuracion
 from apps.auditoria.models import AccionAuditoria
@@ -8,12 +8,20 @@ from .models import (
     GrupoPoblacionalVersion,
     Intervencion,
     DosisIntervencion,
-    EsquemaProgramatico
+    EsquemaProgramatico,
+    AtencionVacunacion,
+    AplicacionIntervencion
 )
 from .validators import (
     validar_contencion_temporal_esquema,
     validar_solapamiento_versiones_grupo,
-    validar_solapamiento_esquemas
+    validar_solapamiento_esquemas,
+    validar_fecha_atencion,
+    validar_rango_etario_paciente,
+    validar_consistencia_esquema_dosis,
+    validar_vigencia_esquema_para_fecha,
+    validar_cierre_vigencia_esquema_aplicaciones,
+    validar_cierre_vigencia_version_aplicaciones
 )
 
 
@@ -113,6 +121,9 @@ def cerrar_vigencia_version_grupo(
         raise ValidationError(
             f"La fecha de cierre ({fecha_cierre.strftime('%d/%m/%Y')}) no puede ser anterior a la fecha de inicio de la versión ({version.vigente_desde.strftime('%d/%m/%Y')})."
         )
+
+    # Validar que la fecha de cierre no sea anterior a aplicaciones ya existentes
+    validar_cierre_vigencia_version_aplicaciones(version, fecha_cierre)
 
     # Validar que ningún esquema inicie después de la fecha de cierre solicitada
     esquemas_posteriores = version.esquemas.filter(vigente_desde__gt=fecha_cierre)
@@ -325,6 +336,9 @@ def cerrar_vigencia_esquema(
         raise ValidationError(
             f"La fecha de cierre ({fecha_cierre.strftime('%d/%m/%Y')}) no puede ser anterior a la fecha de inicio del esquema ({esquema.vigente_desde.strftime('%d/%m/%Y')})."
         )
+
+    # Validar que la fecha de cierre no sea anterior a aplicaciones ya existentes
+    validar_cierre_vigencia_esquema_aplicaciones(esquema, fecha_cierre)
 
     datos_anteriores = {
         "vigente_desde": str(esquema.vigente_desde),
@@ -939,4 +953,149 @@ def cargar_catalogo_programatico_inicial(
         transaction.set_rollback(True)
 
     return resumen
+
+
+# ==============================================================================
+# SERVICIOS TRANSACCIONALES DE REGISTRO DIARIO (FASE 04A)
+# ==============================================================================
+
+@transaction.atomic
+def registrar_atencion_vacunacion(
+    paciente,
+    fecha_atencion: date,
+    esquemas: list[EsquemaProgramatico | int],
+    usuario,
+    observaciones: str = "",
+    usar_configuracion_historica: bool = False,
+    observaciones_por_esquema: dict[int, str] | None = None
+) -> tuple[AtencionVacunacion, list[AplicacionIntervencion]]:
+    """
+    Registra atómicamente la atención de vacunación de un paciente con una o más aplicaciones.
+    - Si ya existe una atención para el paciente en la fecha, se reutiliza sin sobreescribir su creador ni notas generales.
+    - Valida fecha de atención contra futuro y fecha de nacimiento.
+    - Valida vigencia temporal y rangos etarios normativos de cada esquema.
+    - Impide duplicados intra-solicitud y duplicados contra aplicaciones previas del mismo día con mensajes de dominio.
+    - Maneja carreras de concurrencia mediante UniqueConstraints y savepoints atómicos anidados.
+    - Asigna automáticamente cada aplicación a su 'registrado_por' (el usuario operador actual).
+    """
+    # 1. Validación de parámetros requeridos
+    if paciente is None:
+        raise ValidationError("El paciente es obligatorio para registrar la atención.")
+
+    if fecha_atencion is None:
+        raise ValidationError("La fecha de atención es obligatoria.")
+
+    if usuario is None:
+        raise ValidationError("El usuario responsable del registro es obligatorio.")
+
+    if not esquemas or len(esquemas) == 0:
+        raise ValidationError("Debe seleccionar al menos una intervención/dosis para registrar la atención.")
+
+    # 2. Validación de fecha contra futuro y fecha de nacimiento del paciente
+    fecha_nac = getattr(paciente, 'fecha_nacimiento', None)
+    validar_fecha_atencion(fecha_atencion, fecha_nac)
+
+    # Cálculo de edad del paciente en la fecha de atención
+    edad_paciente = paciente.edad_en(fecha_atencion)
+    edad_meses = edad_paciente.total_meses
+
+    # 3. Resolución y validación previa de todos los esquemas solicitados
+    dosis_vistas = set()
+    esquemas_resueltos = []
+
+    for esq in esquemas:
+        if isinstance(esq, int):
+            try:
+                esquema_obj = EsquemaProgramatico.objects.select_related(
+                    'grupo_version',
+                    'grupo_version__grupo_poblacional',
+                    'dosis',
+                    'dosis__intervencion'
+                ).get(id=esq)
+            except EsquemaProgramatico.DoesNotExist:
+                raise ValidationError(f"El esquema programático con ID {esq} no existe.")
+        else:
+            esquema_obj = esq
+
+        # A. Detección de duplicados dentro de la misma solicitud
+        dosis_id = esquema_obj.dosis_id
+        if dosis_id in dosis_vistas:
+            dosis_obj = esquema_obj.dosis
+            raise ValidationError(
+                f"La dosis '{dosis_obj.intervencion.nombre} — {dosis_obj.nombre}' está duplicada en la solicitud de registro."
+            )
+        dosis_vistas.add(dosis_id)
+
+        # B. Validación de vigencia temporal y estado activo
+        validar_vigencia_esquema_para_fecha(
+            esquema_obj,
+            fecha_atencion,
+            usar_configuracion_historica=usar_configuracion_historica
+        )
+
+        # C. Validación de rango etario normativo (si la versión del grupo define límites)
+        validar_rango_etario_paciente(esquema_obj.grupo_version, edad_meses)
+
+        esquemas_resueltos.append(esquema_obj)
+
+    # 4. Obtención o creación de AtencionVacunacion con defensa de concurrencia
+    atencion = AtencionVacunacion.objects.select_for_update().filter(
+        paciente=paciente,
+        fecha_atencion=fecha_atencion
+    ).first()
+
+    if atencion is None:
+        try:
+            with transaction.atomic():
+                atencion = AtencionVacunacion.objects.create(
+                    paciente=paciente,
+                    fecha_atencion=fecha_atencion,
+                    creada_por=usuario,
+                    observaciones=observaciones
+                )
+        except IntegrityError:
+            # Carrera de creación concurrente ganada por otro proceso: recuperar la atención bloqueada
+            atencion = AtencionVacunacion.objects.select_for_update().get(
+                paciente=paciente,
+                fecha_atencion=fecha_atencion
+            )
+
+    # 5. Validación contra aplicaciones ya existentes en esta atención del día
+    aplicaciones_existentes = atencion.aplicaciones.filter(
+        dosis_id__in=dosis_vistas
+    ).select_related('dosis__intervencion')
+
+    if aplicaciones_existentes.exists():
+        app_duplicada = aplicaciones_existentes.first()
+        dosis_dup = app_duplicada.dosis
+        raise ValidationError(
+            f"La dosis '{dosis_dup.intervencion.nombre} — {dosis_dup.nombre}' ya fue registrada "
+            f"para este paciente en la fecha {fecha_atencion.strftime('%d/%m/%Y')}."
+        )
+
+    # 6. Inserción de las aplicaciones con protección de integridad concurrente
+    aplicaciones_creadas = []
+    obs_map = observaciones_por_esquema or {}
+
+    for esquema_obj in esquemas_resueltos:
+        obs_aplicacion = obs_map.get(esquema_obj.id, "")
+        try:
+            with transaction.atomic():
+                app = AplicacionIntervencion.objects.create(
+                    atencion=atencion,
+                    esquema_programatico=esquema_obj,
+                    dosis=esquema_obj.dosis,
+                    registrado_por=usuario,
+                    observaciones=obs_aplicacion
+                )
+                aplicaciones_creadas.append(app)
+        except IntegrityError:
+            dosis_dup = esquema_obj.dosis
+            raise ValidationError(
+                f"La dosis '{dosis_dup.intervencion.nombre} — {dosis_dup.nombre}' ya fue registrada "
+                f"para este paciente en la fecha {fecha_atencion.strftime('%d/%m/%Y')}."
+            )
+
+    return atencion, aplicaciones_creadas
+
 

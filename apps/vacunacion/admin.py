@@ -4,7 +4,9 @@ from .models import (
     DosisIntervencion,
     GrupoPoblacional,
     GrupoPoblacionalVersion,
-    EsquemaProgramatico
+    EsquemaProgramatico,
+    AtencionVacunacion,
+    AplicacionIntervencion
 )
 
 
@@ -81,3 +83,70 @@ class EsquemaProgramaticoAdmin(admin.ModelAdmin):
     @admin.display(description="Intervención", ordering="dosis__intervencion__nombre")
     def get_intervencion(self, obj):
         return obj.dosis.intervencion.nombre
+
+
+class AplicacionIntervencionInline(admin.TabularInline):
+    model = AplicacionIntervencion
+    extra = 0
+    fields = ('esquema_programatico', 'dosis', 'registrado_por', 'observaciones', 'created_at')
+    readonly_fields = ('created_at',)
+    ordering = ('esquema_programatico__orden',)
+
+
+@admin.register(AtencionVacunacion)
+class AtencionVacunacionAdmin(admin.ModelAdmin):
+    list_select_related = ('paciente', 'creada_por')
+    list_display = ('paciente', 'fecha_atencion', 'get_edad_paciente', 'get_cantidad_aplicaciones', 'creada_por', 'created_at')
+    list_filter = ('fecha_atencion', 'creada_por')
+    search_fields = (
+        'paciente__nombres',
+        'paciente__primer_apellido',
+        'paciente__segundo_apellido',
+        'paciente__ci'
+    )
+    ordering = ('-fecha_atencion', '-created_at')
+    inlines = [AplicacionIntervencionInline]
+    readonly_fields = ('created_at', 'updated_at')
+
+    @admin.display(description="Edad en Atención")
+    def get_edad_paciente(self, obj):
+        edad = obj.edad_paciente
+        return f"{edad.total_meses}m ({edad})" if edad else "-"
+
+    @admin.display(description="N° Aplicaciones")
+    def get_cantidad_aplicaciones(self, obj):
+        return obj.aplicaciones.count()
+
+
+@admin.register(AplicacionIntervencion)
+class AplicacionIntervencionAdmin(admin.ModelAdmin):
+    list_select_related = (
+        'atencion__paciente',
+        'esquema_programatico__grupo_version__grupo_poblacional',
+        'dosis__intervencion',
+        'registrado_por'
+    )
+    list_display = ('get_paciente', 'get_fecha_atencion', 'get_intervencion', 'dosis', 'registrado_por', 'created_at')
+    list_filter = ('atencion__fecha_atencion', 'dosis__intervencion', 'registrado_por')
+    search_fields = (
+        'atencion__paciente__nombres',
+        'atencion__paciente__primer_apellido',
+        'atencion__paciente__ci',
+        'dosis__nombre',
+        'dosis__intervencion__nombre'
+    )
+    ordering = ('-atencion__fecha_atencion', 'esquema_programatico__orden')
+    readonly_fields = ('created_at', 'updated_at')
+
+    @admin.display(description="Paciente", ordering="atencion__paciente__primer_apellido")
+    def get_paciente(self, obj):
+        return obj.atencion.paciente.nombre_completo
+
+    @admin.display(description="Fecha Atención", ordering="atencion__fecha_atencion")
+    def get_fecha_atencion(self, obj):
+        return obj.atencion.fecha_atencion.strftime('%d/%m/%Y')
+
+    @admin.display(description="Intervención", ordering="dosis__intervencion__nombre")
+    def get_intervencion(self, obj):
+        return obj.dosis.intervencion.nombre
+

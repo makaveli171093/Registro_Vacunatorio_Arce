@@ -1,4 +1,5 @@
 from datetime import date
+from django.utils import timezone
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -157,3 +158,304 @@ def validar_solapamiento_esquemas(
                 f"vigente del {esquema.vigente_desde.strftime('%d/%m/%Y')} al {hasta_str}, "
                 f"el cual se solapa con el intervalo solicitado ({vigente_desde.strftime('%d/%m/%Y')} a {vigente_hasta.strftime('%d/%m/%Y') if vigente_hasta else 'Indefinido'})."
             )
+
+
+# ==============================================================================
+# VALIDACIONES DEL REGISTRO DIARIO Y APLICACIONES (FASE 04A)
+# ==============================================================================
+
+def validar_fecha_atencion(fecha_atencion: date, fecha_nacimiento: date | None = None) -> None:
+    """
+    Valida que la fecha de atención no sea futura y no sea anterior a la fecha de nacimiento del paciente.
+    """
+    if not fecha_atencion:
+        raise ValidationError({"fecha_atencion": "La fecha de atención es obligatoria."})
+
+    hoy = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
+    if fecha_atencion > hoy:
+        raise ValidationError({
+            "fecha_atencion": f"La fecha de atención ({fecha_atencion.strftime('%d/%m/%Y')}) no puede estar en el futuro."
+        })
+
+    if fecha_nacimiento and fecha_atencion < fecha_nacimiento:
+        raise ValidationError({
+            "fecha_atencion": (
+                f"La fecha de atención ({fecha_atencion.strftime('%d/%m/%Y')}) no puede ser anterior "
+                f"a la fecha de nacimiento del paciente ({fecha_nacimiento.strftime('%d/%m/%Y')})."
+            )
+        })
+
+
+def validar_rango_etario_paciente(grupo_version, edad_meses: int) -> None:
+    """
+    Valida que la edad del paciente en meses esté dentro del rango normativo de la versión de grupo.
+    Si la versión no define límites etarios (None), no restringe.
+    """
+    if grupo_version is None:
+        return
+
+    nombre_grupo = grupo_version.grupo_poblacional.nombre if hasattr(grupo_version, 'grupo_poblacional') else "Grupo"
+    min_edad = grupo_version.edad_minima_meses
+    max_edad = grupo_version.edad_maxima_meses
+
+    if min_edad is not None and edad_meses < min_edad:
+        raise ValidationError(
+            f"Incompatibilidad etaria: El paciente tiene {edad_meses} meses de edad, "
+            f"lo cual es inferior al mínimo requerido ({min_edad} meses) para el grupo '{nombre_grupo}'."
+        )
+
+    if max_edad is not None and edad_meses > max_edad:
+        raise ValidationError(
+            f"Incompatibilidad etaria: El paciente tiene {edad_meses} meses de edad, "
+            f"lo cual supera el máximo admitido ({max_edad} meses) para el grupo '{nombre_grupo}'."
+        )
+
+
+def validar_consistencia_esquema_dosis(esquema_programatico, dosis) -> None:
+    """
+    Valida que la dosis asociada a la aplicación sea idéntica a la dosis definida en el esquema programático.
+    """
+    if esquema_programatico is None or dosis is None:
+        return
+
+    esquema_dosis_id = getattr(esquema_programatico, 'dosis_id', None) or getattr(esquema_programatico.dosis, 'id', None)
+    dosis_id = getattr(dosis, 'id', None) or dosis
+
+    if esquema_dosis_id != dosis_id:
+        raise ValidationError(
+            f"Inconsistencia de configuración: La dosis seleccionada ({dosis}) no coincide con la dosis "
+            f"establecida por el esquema programático ({esquema_programatico.dosis})."
+        )
+
+
+def validar_vigencia_esquema_para_fecha(
+    esquema_programatico,
+    fecha: date,
+    usar_configuracion_historica: bool = False
+) -> None:
+    """
+    Valida que un esquema programático y su versión de grupo sean normativamente vigentes en la fecha de atención.
+    Si usar_configuracion_historica=False (captura regular), exige además que toda la jerarquía esté activa.
+    """
+    if esquema_programatico is None or fecha is None:
+        return
+
+    # 1. Vigencia temporal del EsquemaProgramatico
+    if esquema_programatico.vigente_desde > fecha:
+        raise ValidationError(
+            f"El esquema programático '{esquema_programatico}' aún no estaba vigente al {fecha.strftime('%d/%m/%Y')} "
+            f"(inició el {esquema_programatico.vigente_desde.strftime('%d/%m/%Y')})."
+        )
+    if esquema_programatico.vigente_hasta is not None and esquema_programatico.vigente_hasta < fecha:
+        raise ValidationError(
+            f"El esquema programático '{esquema_programatico}' ya había caducado al {fecha.strftime('%d/%m/%Y')} "
+            f"(finalizó el {esquema_programatico.vigente_hasta.strftime('%d/%m/%Y')})."
+        )
+
+    # 2. Vigencia temporal de GrupoPoblacionalVersion
+    grupo_version = esquema_programatico.grupo_version
+    if grupo_version.vigente_desde > fecha:
+        raise ValidationError(
+            f"La versión normativa '{grupo_version}' aún no estaba vigente al {fecha.strftime('%d/%m/%Y')} "
+            f"(inició el {grupo_version.vigente_desde.strftime('%d/%m/%Y')})."
+        )
+    if grupo_version.vigente_hasta is not None and grupo_version.vigente_hasta < fecha:
+        raise ValidationError(
+            f"La versión normativa '{grupo_version}' ya había caducado al {fecha.strftime('%d/%m/%Y')} "
+            f"(finalizó el {grupo_version.vigente_hasta.strftime('%d/%m/%Y')})."
+        )
+
+    # 3. Estado de activación operativa (si no es histórico)
+    if not usar_configuracion_historica:
+        if not esquema_programatico.activo:
+            raise ValidationError(f"El esquema programático '{esquema_programatico}' se encuentra inactivo para la operación.")
+        if not grupo_version.activo or not grupo_version.grupo_poblacional.activo:
+            raise ValidationError(f"El grupo poblacional o su versión normativa para '{esquema_programatico}' se encuentra inactivo.")
+        if not esquema_programatico.dosis.activa or not esquema_programatico.dosis.intervencion.activa:
+            raise ValidationError(f"La intervención o dosis correspondiente a '{esquema_programatico}' se encuentra inactiva.")
+
+
+# ==============================================================================
+# VALIDACIONES DE PROTECCIÓN DE HISTORIAL TRANSACCIONAL (FASE 04A.1 / 04A.2)
+# ==============================================================================
+
+def validar_inmutabilidad_intervencion_utilizada(
+    intervencion,
+    nuevo_codigo,
+    nuevo_nombre,
+    nuevo_tipo,
+    nuevo_nombre_corto
+) -> None:
+    """
+    Si una Intervencion ya cuenta con aplicaciones registradas a través de sus dosis,
+    impide modificar sus campos de identidad (codigo, nombre, tipo, nombre_corto).
+    """
+    if not intervencion.pk:
+        return
+
+    from .models import AplicacionIntervencion, Intervencion
+    if AplicacionIntervencion.objects.filter(dosis__intervencion_id=intervencion.pk).exists():
+        orig = Intervencion.objects.filter(pk=intervencion.pk).values(
+            'codigo', 'nombre', 'tipo', 'nombre_corto'
+        ).first()
+        if orig:
+            if (
+                orig['codigo'] != nuevo_codigo
+                or orig['nombre'] != nuevo_nombre
+                or orig['tipo'] != nuevo_tipo
+                or (orig['nombre_corto'] or "") != (nuevo_nombre_corto or "")
+            ):
+                raise ValidationError(
+                    "Esta intervención ya fue utilizada en registros de vacunación y sus datos de identidad no pueden modificarse. "
+                    "Cree una nueva intervención si corresponde a una definición diferente."
+                )
+
+
+def validar_inmutabilidad_dosis_utilizada(
+    dosis,
+    nueva_intervencion_id,
+    nuevo_codigo=None,
+    nuevo_nombre=None
+) -> None:
+    """
+    Si una DosisIntervencion ya fue utilizada en aplicaciones, impide modificar sus campos de identidad
+    (intervencion, codigo, nombre).
+    """
+    if dosis.pk and hasattr(dosis, 'aplicaciones') and dosis.aplicaciones.exists():
+        from .models import DosisIntervencion
+        orig = DosisIntervencion.objects.filter(pk=dosis.pk).values(
+            'intervencion_id', 'codigo', 'nombre'
+        ).first()
+        if orig:
+            if (
+                orig['intervencion_id'] != nueva_intervencion_id
+                or (nuevo_codigo is not None and orig['codigo'] != nuevo_codigo)
+                or (nuevo_nombre is not None and orig['nombre'] != nuevo_nombre)
+            ):
+                raise ValidationError(
+                    "Esta dosis ya fue utilizada en registros de vacunación y sus datos de identidad no pueden modificarse. "
+                    "Cree una nueva dosis si corresponde a una definición diferente."
+                )
+
+
+def validar_inmutabilidad_grupo_poblacional_utilizado(
+    grupo,
+    nuevo_codigo,
+    nuevo_nombre
+) -> None:
+    """
+    Si un GrupoPoblacional ya cuenta con aplicaciones registradas a través de sus versiones y esquemas,
+    impide modificar sus campos de identidad (codigo, nombre).
+    """
+    if not grupo.pk:
+        return
+
+    from .models import AplicacionIntervencion, GrupoPoblacional
+    if AplicacionIntervencion.objects.filter(
+        esquema_programatico__grupo_version__grupo_poblacional_id=grupo.pk
+    ).exists():
+        orig = GrupoPoblacional.objects.filter(pk=grupo.pk).values('codigo', 'nombre').first()
+        if orig:
+            if orig['codigo'] != nuevo_codigo or orig['nombre'] != nuevo_nombre:
+                raise ValidationError(
+                    "Este grupo poblacional ya fue utilizado en registros de vacunación y sus datos de identidad no pueden modificarse. "
+                    "Cree un nuevo grupo si corresponde a una definición diferente."
+                )
+
+
+def validar_inmutabilidad_esquema_utilizado(
+    esquema,
+    nuevo_grupo_version_id,
+    nueva_dosis_id,
+    nuevo_vigente_desde
+) -> None:
+    """
+    Si un EsquemaProgramatico ya fue utilizado en aplicaciones, impide modificar sus campos estructurales
+    (grupo_version, dosis, vigente_desde).
+    """
+    if esquema.pk and hasattr(esquema, 'aplicaciones') and esquema.aplicaciones.exists():
+        from .models import EsquemaProgramatico
+        orig = EsquemaProgramatico.objects.filter(pk=esquema.pk).values(
+            'grupo_version_id', 'dosis_id', 'vigente_desde'
+        ).first()
+        if orig:
+            if (
+                orig['grupo_version_id'] != nuevo_grupo_version_id
+                or orig['dosis_id'] != nueva_dosis_id
+                or orig['vigente_desde'] != nuevo_vigente_desde
+            ):
+                raise ValidationError(
+                    "Este esquema ya fue utilizado en registros de vacunación y no puede modificarse estructuralmente. "
+                    "Cierre su vigencia y cree una nueva configuración."
+                )
+
+
+def validar_cierre_vigencia_esquema_aplicaciones(esquema, fecha_cierre: date | None) -> None:
+    """
+    Valida que la fecha de cierre de un esquema no sea anterior a ninguna de sus aplicaciones registradas.
+    """
+    if not esquema.pk or not hasattr(esquema, 'aplicaciones') or not fecha_cierre:
+        return
+
+    max_fecha = esquema.aplicaciones.aggregate(m=models.Max('atencion__fecha_atencion'))['m']
+    if max_fecha and fecha_cierre < max_fecha:
+        raise ValidationError(
+            f"No se puede cerrar la vigencia del esquema al {fecha_cierre.strftime('%d/%m/%Y')} "
+            f"porque existen registros de vacunación aplicados el {max_fecha.strftime('%d/%m/%Y')}."
+        )
+
+
+def validar_inmutabilidad_version_grupo_utilizada(
+    version,
+    nuevo_grupo_id,
+    nuevo_min_meses,
+    nuevo_max_meses,
+    nuevo_vigente_desde
+) -> None:
+    """
+    Si una versión de grupo contiene esquemas utilizados en aplicaciones, impide modificar sus campos estructurales
+    (grupo_poblacional, edad_minima_meses, edad_maxima_meses, vigente_desde).
+    """
+    if not version.pk:
+        return
+
+    from .models import AplicacionIntervencion, GrupoPoblacionalVersion
+    if AplicacionIntervencion.objects.filter(esquema_programatico__grupo_version_id=version.pk).exists():
+        orig = GrupoPoblacionalVersion.objects.filter(pk=version.pk).values(
+            'grupo_poblacional_id',
+            'edad_minima_meses',
+            'edad_maxima_meses',
+            'vigente_desde'
+        ).first()
+        if orig:
+            if (
+                orig['grupo_poblacional_id'] != nuevo_grupo_id
+                or orig['edad_minima_meses'] != nuevo_min_meses
+                or orig['edad_maxima_meses'] != nuevo_max_meses
+                or orig['vigente_desde'] != nuevo_vigente_desde
+            ):
+                raise ValidationError(
+                    "Esta versión normativa ya cuenta con registros de vacunación aplicados y no puede modificarse estructuralmente. "
+                    "Cierre su vigencia y cree una nueva versión."
+                )
+
+
+def validar_cierre_vigencia_version_aplicaciones(version, fecha_cierre: date | None) -> None:
+    """
+    Valida que la fecha de cierre de una versión de grupo no sea anterior a ninguna aplicación de sus esquemas.
+    """
+    if not version.pk or not fecha_cierre:
+        return
+
+    from .models import AplicacionIntervencion
+    max_fecha = AplicacionIntervencion.objects.filter(
+        esquema_programatico__grupo_version_id=version.pk
+    ).aggregate(m=models.Max('atencion__fecha_atencion'))['m']
+
+    if max_fecha and fecha_cierre < max_fecha:
+        raise ValidationError(
+            f"No se puede cerrar la vigencia de la versión normativa al {fecha_cierre.strftime('%d/%m/%Y')} "
+            f"porque contiene esquemas con registros de vacunación aplicados el {max_fecha.strftime('%d/%m/%Y')}."
+        )
+
+

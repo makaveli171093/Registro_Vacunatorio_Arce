@@ -1,0 +1,44 @@
+{% if query and query|length >= 2 %}
+    {% if pacientes %}
+        <div class="list-group list-group-flush border rounded-3 shadow-xs">
+            {% for p in pacientes %}
+            <div class="list-group-item list-group-item-action p-2 d-flex justify-content-between align-items-center">
+                <div class="me-2 overflow-hidden">
+                    <div class="fw-bold text-dark text-truncate">{{ p.nombre_completo }}</div>
+                    <div class="small text-muted">
+                        {% if p.ci %}
+                            <span class="badge bg-light text-dark border me-1">CI: {{ p.ci }}</span>
+                        {% else %}
+                            <span class="badge bg-light text-muted border me-1">Sin CI</span>
+                        {% endif %}
+                        <span>Nac: {{ p.fecha_nacimiento|date:'d/m/Y' }}</span>
+                        {% if p.celular %}
+                            <span class="ms-1">· Cel: {{ p.celular }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn btn-sm btn-primary rounded-pill px-3 text-nowrap"
+                        onclick="seleccionarPaciente({{ p.id }})">
+                    <i class="bi bi-check-lg me-1"></i>Elegir
+                </button>
+            </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="alert alert-light border text-center py-3 my-2">
+            <i class="bi bi-person-x text-muted fs-3 d-block mb-1"></i>
+            <div class="text-muted small mb-2">
+                No se encontraron pacientes que coincidan con <strong>"{{ query }}"</strong>.
+            </div>
+            {% if can_add_paciente %}
+            <button type="button"
+                    class="btn btn-sm btn-primary rounded-pill px-3"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modalNuevoPaciente">
+                <i class="bi bi-person-plus-fill me-1"></i>Registrar nuevo paciente
+            </button>
+            {% endif %}
+        </div>
+    {% endif %}
+{% endif %}

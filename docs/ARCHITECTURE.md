@@ -107,7 +107,46 @@ apps/
 * **Modelo `RegistroAuditoriaConfiguracion`:** Almacena de forma inmutable usuario responsable, timestamp, acción (`CREAR`, `MODIFICAR`, `ACTIVAR`, `DESACTIVAR`, `CERRAR_VIGENCIA`, `CREAR_VERSION`), entidad, ID y snapshots JSON de valores anteriores y nuevos.
 * **Atomicidad con la Transacción:** La auditoría participa en la misma transacción de base de datos; si una operación falla, no se genera ningún registro de auditoría engañoso.
 
-### 4.5 Panel Institucional de Configuración PAI
+### 4.7 Modelo Transaccional del Registro Diario de Vacunación (Fase 04A)
+* **`AtencionVacunacion` (Cabecera de Visita Diaria):**
+  - Representa la atención de un paciente en una fecha determinada.
+  - `UniqueConstraint(fields=['paciente', 'fecha_atencion'], name='unique_atencion_paciente_fecha')`: Garantiza exactamente una atención por paciente y día.
+  - `creada_por`: Usuario que abrió originalmente el registro de atención. Permanece inmutable si otro operador agrega aplicaciones más tarde.
+  - `edad_paciente`: Cálculo dinámico de edad cronológica al vuelo mediante `paciente.edad_en(fecha_atencion)` sin persistir columnas fijas.
+* **`AplicacionIntervencion` (Detalle de Dosis Administrada):**
+  - `UniqueConstraint(fields=['atencion', 'dosis'], name='unique_aplicacion_atencion_dosis')`: Impide registrar accidentalmente dos veces la misma dosis para el mismo paciente y fecha.
+  - Redundancia controlada de `esquema_programatico` (trazabilidad normativa) y `dosis` (clave de unicidad), exigiendo `aplicacion.dosis_id == aplicacion.esquema_programatico.dosis_id`.
+  - `registrado_por`: Trazabilidad individual del usuario operador que administró y registró cada dosis.
+* **Capa de Servicios (`registrar_atencion_vacunacion`):**
+  - Encapsulación atómica (`@transaction.atomic`).
+  - Validación de fecha contra futuro y fecha de nacimiento.
+  - Validación de límites etarios normativos (`edad_minima_meses <= edad <= edad_maxima_meses`).
+  - Detección previa de duplicados intra-solicitud y contra atenciones previas con mensajes de dominio amigables.
+  - Defensa ante concurrencia con `select_for_update()` y captura de `IntegrityError` con savepoints anidados.
+  - Soporte de modo histórico (`usar_configuracion_historica=True`) para futura captura atrasada.
+
+#### 4.7.1 Protección de Integridad del Historial Transaccional (Fase 04A.1)
+* **Inmutabilidad Estructural de Esquemas Utilizados:** Si un `EsquemaProgramatico` ya cuenta con aplicaciones registradas, se bloquea la modificación directa de sus campos estructurales (`grupo_version`, `dosis`, `vigente_desde`).
+* **Inmutabilidad Estructural de Versiones de Grupo Utilizadas:** Si una `GrupoPoblacionalVersion` posee esquemas con aplicaciones registradas, se bloquea la modificación directa de sus límites etarios (`edad_minima_meses`, `edad_maxima_meses`), `grupo_poblacional` y `vigente_desde`.
+* **Inmutabilidad de Dosis Utilizadas:** Una `DosisIntervencion` utilizada en registros de vacunación no puede cambiar su `intervencion` vinculada.
+* **Cierre Temporal Inclusivo vs. Aplicaciones Existentes:** Tanto al cerrar un `EsquemaProgramatico` como una `GrupoPoblacionalVersion`, la fecha de cierre `vigente_hasta` no puede ser cronológicamente anterior a la fecha de atención de ninguna aplicación registrada bajo su jerarquía (`vigente_hasta >= max(fecha_atencion)`).
+* **Campos No Estructurales Editables:** Campos administrativos como `activo`/`activa`, `orden` o descripciones pueden modificarse sin alterar el significado de las vacunaciones históricas.
+* **Atomicidad y Cero Auditorías Espurias:** Las validaciones abortan antes de modificar la base de datos o emitir registros de auditoría engañosos.
+
+#### 4.7.2 Inmutabilidad de Identidad del Catálogo Utilizado (Fase 04A.2)
+* **Inmutabilidad de Identidad de Intervención:** Una `Intervencion` utilizada en registros de vacunación a través de sus dosis no puede modificar `codigo`, `nombre`, `tipo` ni `nombre_corto`. Se permiten cambios en `descripcion`, `orden` y `activa`.
+* **Inmutabilidad de Identidad de Dosis:** Una `DosisIntervencion` utilizada en aplicaciones no puede modificar `intervencion`, `codigo` ni `nombre`. Se permiten cambios en `orden` y `activa`.
+* **Inmutabilidad de Identidad de Grupo Poblacional:** Un `GrupoPoblacional` utilizado en aplicaciones a través de sus versiones no puede modificar `codigo` ni `nombre`. Se permiten cambios en `descripcion`, `orden` y `activo`.
+* **Preservación Histórica:** La desactivación (`activa=False` / `activo=False`) oculta los elementos para la operación futura pero preserva intacta la lectura y relaciones de las aplicaciones históricas.
+
+#### 4.7.3 Interfaz del Registro Diario de Vacunación (Fase 04B)
+* **Ruta Principal:** `/vacunacion/registro/` estructurada en un diseño desktop-first 100% offline basado en Django Templates, Bootstrap 5 y HTMX local.
+* **Flujo de Captura:** Búsqueda dinámica con debounce de pacientes por CI, nombres o celular, alta rápida en modal accesible con selección automática, cálculo dinámico de edad cronológica, resolución de esquemas compatibles por edad y grupos especiales colapsables.
+* **Separación de Lógica en Capa de Dominio:** El selector `obtener_catalogo_disponible_para_paciente(paciente, fecha_atencion)` encapsula la evaluación etaria, vigencia temporal, grupos especiales y aplicaciones previas sin duplicar reglas en vistas o JavaScript.
+* **Control Visual y Backend de Dosis:** Prevención de selección duplicada por `DosisIntervencion` en la UI y deshabilitación de dosis ya aplicadas en la atención del día.
+* **Registro del Día y Trazabilidad:** Tabla reactiva con una fila por atención diaria (ordenada por `created_at DESC`), con columna `Hora registro` y modal de auditoría por aplicación.
+
+### 4.8 Panel Institucional de Configuración PAI
 * **Ubicación:** `/vacunacion/configuracion/` con subpaneles para Grupos, Versiones, Intervenciones, Dosis y Esquemas.
 * **Seguridad y Permisos:** Protegido backend con el permiso nativo `vacunacion.manage_programmatic_configuration`. Usuarios autenticados sin permiso reciben `HTTP 403 Forbidden` y usuarios no autenticados son redirigidos a login.
 

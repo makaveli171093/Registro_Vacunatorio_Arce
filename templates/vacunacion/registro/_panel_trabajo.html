@@ -1,0 +1,43 @@
+<!-- MENSAJES DE ESTADO REACTIVOS -->
+{% if exito_mensaje %}
+<div class="alert alert-success alert-dismissible fade show d-flex align-items-center mb-3 shadow-xs border-0" role="alert">
+    <i class="bi bi-check-circle-fill fs-5 me-2 text-success"></i>
+    <div>{{ exito_mensaje }}</div>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+</div>
+{% endif %}
+
+{% if error_mensaje %}
+<div class="alert alert-danger alert-dismissible fade show d-flex align-items-center mb-3 shadow-xs border-0" role="alert">
+    <i class="bi bi-exclamation-triangle-fill fs-5 me-2 text-danger"></i>
+    <div>{{ error_mensaje }}</div>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+</div>
+{% endif %}
+
+{% if paciente %}
+    <div class="row g-3">
+        <!-- FICHA DEL PACIENTE SELECCIONADO -->
+        <div class="col-12">
+            {% include 'vacunacion/registro/_paciente_seleccionado.html' %}
+        </div>
+
+        <!-- ESQUEMAS E INTERVENCIONES DISPONIBLES -->
+        <div class="col-12">
+            {% include 'vacunacion/registro/_intervenciones_disponibles.html' %}
+        </div>
+    </div>
+{% else %}
+    <!-- ESTADO VACÍO CUANDO NO HAY PACIENTE SELECCIONADO -->
+    <div class="card shadow-sm border-0 h-100 py-5 text-center">
+        <div class="card-body my-auto py-5">
+            <div class="mb-3">
+                <i class="bi bi-person-badge text-muted opacity-50" style="font-size: 4rem;"></i>
+            </div>
+            <h5 class="fw-bold text-secondary mb-2">Ningún paciente seleccionado</h5>
+            <p class="text-muted small mx-auto" style="max-width: 420px;">
+                Utilice el buscador del panel izquierdo para seleccionar a un paciente por su C.I., nombres o celular, o registre un nuevo paciente para iniciar la atención de vacunación.
+            </p>
+        </div>
+    </div>
+{% endif %}

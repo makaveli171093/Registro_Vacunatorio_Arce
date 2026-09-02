@@ -1,0 +1,28 @@
+<div class="mb-3">
+    <label for="input-busqueda-paciente" class="form-label small fw-semibold text-muted">
+        Buscar por C.I., Nombres, Apellidos o Celular:
+    </label>
+    <div class="input-group">
+        <span class="input-group-text bg-light border-end-0">
+            <i class="bi bi-search text-muted"></i>
+        </span>
+        <input type="search"
+               id="input-busqueda-paciente"
+               name="q"
+               class="form-control border-start-0 ps-0"
+               placeholder="Escriba para buscar..."
+               autocomplete="off"
+               hx-get="{% url 'vacunacion:registro_buscar_pacientes' %}"
+               hx-trigger="keyup changed delay:300ms, search"
+               hx-target="#resultados-busqueda"
+               hx-indicator="#busqueda-spinner">
+        <span class="input-group-text bg-white">
+            <div id="busqueda-spinner" class="spinner-border spinner-border-sm text-primary htmx-indicator" role="status">
+                <span class="visually-hidden">Buscando...</span>
+            </div>
+        </span>
+    </div>
+    <div class="form-text small text-muted">
+        Ingrese al menos 2 caracteres para consultar pacientes registrados.
+    </div>
+</div>

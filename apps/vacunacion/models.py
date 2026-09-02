@@ -1,11 +1,22 @@
 from django.db import models
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from apps.core.models import TimeStampedModel
 from .validators import (
     validar_intervalo_vigencia,
     validar_rango_edades,
-    validar_contencion_temporal_esquema
+    validar_contencion_temporal_esquema,
+    validar_fecha_atencion,
+    validar_consistencia_esquema_dosis,
+    validar_vigencia_esquema_para_fecha,
+    validar_inmutabilidad_intervencion_utilizada,
+    validar_inmutabilidad_dosis_utilizada,
+    validar_inmutabilidad_grupo_poblacional_utilizado,
+    validar_inmutabilidad_esquema_utilizado,
+    validar_cierre_vigencia_esquema_aplicaciones,
+    validar_inmutabilidad_version_grupo_utilizada,
+    validar_cierre_vigencia_version_aplicaciones
 )
 
 
@@ -73,6 +84,13 @@ class Intervencion(TimeStampedModel):
             self.nombre = self.nombre.strip()
         if self.nombre_corto:
             self.nombre_corto = self.nombre_corto.strip()
+        validar_inmutabilidad_intervencion_utilizada(
+            self,
+            self.codigo,
+            self.nombre,
+            self.tipo,
+            self.nombre_corto
+        )
 
     def save(self, *args, **kwargs):
         self.full_clean()
@@ -131,6 +149,12 @@ class DosisIntervencion(TimeStampedModel):
             self.codigo = self.codigo.strip().upper()
         if self.nombre:
             self.nombre = self.nombre.strip()
+        validar_inmutabilidad_dosis_utilizada(
+            self,
+            self.intervencion_id,
+            self.codigo,
+            self.nombre
+        )
 
     def save(self, *args, **kwargs):
         self.full_clean()
@@ -183,6 +207,11 @@ class GrupoPoblacional(TimeStampedModel):
             self.codigo = self.codigo.strip().upper()
         if self.nombre:
             self.nombre = self.nombre.strip()
+        validar_inmutabilidad_grupo_poblacional_utilizado(
+            self,
+            self.codigo,
+            self.nombre
+        )
 
     def save(self, *args, **kwargs):
         self.full_clean()
@@ -307,6 +336,14 @@ class GrupoPoblacionalVersion(TimeStampedModel):
 
     def clean(self):
         super().clean()
+        validar_inmutabilidad_version_grupo_utilizada(
+            self,
+            self.grupo_poblacional_id,
+            self.edad_minima_meses,
+            self.edad_maxima_meses,
+            self.vigente_desde
+        )
+        validar_cierre_vigencia_version_aplicaciones(self, self.vigente_hasta)
         validar_rango_edades(self.edad_minima_meses, self.edad_maxima_meses)
         validar_intervalo_vigencia(self.vigente_desde, self.vigente_hasta)
 
@@ -331,68 +368,63 @@ class GrupoPoblacionalVersion(TimeStampedModel):
         hoy = timezone.now().date()
         if self.vigente_desde > hoy:
             return "PROGRAMADO"
-        if self.vigente_hasta and self.vigente_hasta < hoy:
+        if self.vigente_hasta is not None and self.vigente_hasta < hoy:
             return "VENCIDO"
         return "VIGENTE"
 
     def __str__(self):
-        nombre = self.nombre_version or f"Desde {self.vigente_desde}"
-        return f"{self.grupo_poblacional.nombre} — {nombre} ({self.rango_edad_str})"
+        nombre_base = self.nombre_version or self.grupo_poblacional.nombre
+        rango = self.rango_edad_str
+        vigencia = f"desde {self.vigente_desde.strftime('%d/%m/%Y')}"
+        if self.vigente_hasta:
+            vigencia += f" hasta {self.vigente_hasta.strftime('%d/%m/%Y')}"
+        else:
+            vigencia += " (vigente)"
+        return f"{self.grupo_poblacional.codigo} — {nombre_base} [{rango}] ({vigencia})"
 
 
 class EsquemaProgramaticoQuerySet(models.QuerySet):
-    def operativos_en(self, fecha=None):
+    def operativos_en(self, fecha: date | None = None):
         """
-        Filtra esquemas programáticos disponibles para la operación diaria en una fecha.
-        Exige vigencia temporal en fecha y que toda la cadena de configuración esté activa:
-        GrupoPoblacional.activo, GrupoPoblacionalVersion.activo, EsquemaProgramatico.activo,
-        DosisIntervencion.activa, Intervencion.activa.
+        Retorna esquemas válidos para registro operativo:
+        1. Toda la jerarquía activa (activo=True).
+        2. Vigencia temporal inclusiva: vigente_desde <= fecha <= (vigente_hasta o infinito).
         """
         if fecha is None:
             fecha = timezone.now().date()
         return self.filter(
             activo=True,
-            vigente_desde__lte=fecha,
             grupo_version__activo=True,
-            grupo_version__vigente_desde__lte=fecha,
             grupo_version__grupo_poblacional__activo=True,
             dosis__activa=True,
-            dosis__intervencion__activa=True
+            dosis__intervencion__activa=True,
+            vigente_desde__lte=fecha,
+            grupo_version__vigente_desde__lte=fecha
         ).filter(
-            models.Q(vigente_hasta__gte=fecha) | models.Q(vigente_hasta__isnull=True)
+            models.Q(vigente_hasta__isnull=True) | models.Q(vigente_hasta__gte=fecha)
         ).filter(
-            models.Q(grupo_version__vigente_hasta__gte=fecha) | models.Q(grupo_version__vigente_hasta__isnull=True)
+            models.Q(grupo_version__vigente_hasta__isnull=True) | models.Q(grupo_version__vigente_hasta__gte=fecha)
         )
 
-    def historicos_en(self, fecha=None):
+    def historicos_en(self, fecha: date):
         """
-        Filtra esquemas programáticos según la definición normativa aplicable a una fecha histórica.
-        NO filtra por 'activo' de ninguna entidad; la fecha de atención es la única fuente de verdad temporal.
-        Usado para reportes históricos, auditoría, trazabilidad y futura captura atrasada controlada.
+        Retorna esquemas normativamente vigentes en una fecha histórica,
+        independientemente del estado del flag 'activo' actual.
         """
-        if fecha is None:
-            fecha = timezone.now().date()
         return self.filter(
             vigente_desde__lte=fecha,
             grupo_version__vigente_desde__lte=fecha
         ).filter(
-            models.Q(vigente_hasta__gte=fecha) | models.Q(vigente_hasta__isnull=True)
+            models.Q(vigente_hasta__isnull=True) | models.Q(vigente_hasta__gte=fecha)
         ).filter(
-            models.Q(grupo_version__vigente_hasta__gte=fecha) | models.Q(grupo_version__vigente_hasta__isnull=True)
+            models.Q(grupo_version__vigente_hasta__isnull=True) | models.Q(grupo_version__vigente_hasta__gte=fecha)
         )
-
-    def vigentes_en(self, fecha=None):
-        """
-        [DEPRECADO] Alias compatible con versiones anteriores.
-        Usar preferentemente 'operativos_en(fecha)' para captura operativa o 'historicos_en(fecha)' para reconstrucción histórica.
-        """
-        return self.operativos_en(fecha)
 
 
 class EsquemaProgramatico(TimeStampedModel):
     """
-    Representa la relación versionada entre una versión de Grupo Poblacional y una Dosis de Intervención.
-    Incorpora vigencia temporal obligatoria para preservar la trazabilidad histórica de los registros.
+    Representa la inclusión oficial de una Dosis en una Versión de Grupo Poblacional.
+    Es el puente normativo que determina si una intervención/dosis corresponde ser aplicada.
     """
     grupo_version = models.ForeignKey(
         GrupoPoblacionalVersion,
@@ -447,6 +479,13 @@ class EsquemaProgramatico(TimeStampedModel):
 
     def clean(self):
         super().clean()
+        validar_inmutabilidad_esquema_utilizado(
+            self,
+            self.grupo_version_id,
+            self.dosis_id,
+            self.vigente_desde
+        )
+        validar_cierre_vigencia_esquema_aplicaciones(self, self.vigente_hasta)
         validar_intervalo_vigencia(self.vigente_desde, self.vigente_hasta)
         if hasattr(self, 'grupo_version') and self.grupo_version and self.vigente_desde:
             validar_contencion_temporal_esquema(
@@ -480,4 +519,161 @@ class EsquemaProgramatico(TimeStampedModel):
 
     def __str__(self):
         return f"{self.grupo_poblacional.nombre} ➔ {self.dosis.intervencion.nombre} ({self.dosis.nombre}) [Desde {self.vigente_desde}]"
+
+
+# ==============================================================================
+# MODELO TRANSACCIONAL DEL REGISTRO DIARIO DE VACUNACIÓN (FASE 04A)
+# ==============================================================================
+
+class AtencionVacunacion(TimeStampedModel):
+    """
+    Representa la consulta o visita de atención de vacunación de un paciente en una fecha determinada.
+    Regla de integridad: Un paciente tiene a lo sumo una atención por día calendario.
+    Si recibe múltiples aplicaciones en el mismo día, se agregan a esta misma atención.
+    """
+    paciente = models.ForeignKey(
+        'pacientes.Paciente',
+        on_delete=models.PROTECT,
+        related_name='atenciones',
+        verbose_name="Paciente",
+        help_text="Paciente atendido en la jornada de vacunación"
+    )
+    fecha_atencion = models.DateField(
+        verbose_name="Fecha de Atención",
+        help_text="Fecha real en que se realizó la atención (no admite default automático ni fechas futuras)"
+    )
+    creada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='atenciones_creadas',
+        verbose_name="Creada por",
+        help_text="Usuario que abrió originalmente el registro de atención del día"
+    )
+    observaciones = models.TextField(
+        blank=True,
+        verbose_name="Observaciones",
+        help_text="Notas clínicas, administrativas o antecedentes generales de la atención"
+    )
+
+    class Meta:
+        verbose_name = "Atención de Vacunación"
+        verbose_name_plural = "Atenciones de Vacunación"
+        ordering = ['-fecha_atencion', '-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['paciente', 'fecha_atencion'],
+                name='unique_atencion_paciente_fecha'
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        fecha_nac = getattr(self.paciente, 'fecha_nacimiento', None) if hasattr(self, 'paciente') and self.paciente else None
+        validar_fecha_atencion(self.fecha_atencion, fecha_nac)
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    @property
+    def edad_paciente(self):
+        """Calcula dinámicamente la edad cronológica exacta del paciente en la fecha de atención."""
+        if hasattr(self, 'paciente') and self.paciente and self.fecha_atencion:
+            return self.paciente.edad_en(self.fecha_atencion)
+        return None
+
+    def __str__(self):
+        nombre_paciente = self.paciente.nombre_completo if hasattr(self, 'paciente') and self.paciente else "Sin paciente"
+        fecha_str = self.fecha_atencion.strftime('%d/%m/%Y') if self.fecha_atencion else "Sin fecha"
+        return f"Atención de {nombre_paciente} el {fecha_str}"
+
+
+class AplicacionIntervencion(TimeStampedModel):
+    """
+    Representa cada vacuna, suplemento o biológico aplicado durante la atención de vacunación.
+    Preserva redundancia controlada y consistente de esquema_programatico y dosis para trazabilidad y unicidad.
+    """
+    atencion = models.ForeignKey(
+        AtencionVacunacion,
+        on_delete=models.CASCADE,
+        related_name='aplicaciones',
+        verbose_name="Atención de Vacunación",
+        help_text="Atención diaria a la que pertenece esta aplicación"
+    )
+    esquema_programatico = models.ForeignKey(
+        EsquemaProgramatico,
+        on_delete=models.PROTECT,
+        related_name='aplicaciones',
+        verbose_name="Esquema Programático",
+        help_text="Configuración normativa utilizada para la aplicación"
+    )
+    dosis = models.ForeignKey(
+        DosisIntervencion,
+        on_delete=models.PROTECT,
+        related_name='aplicaciones',
+        verbose_name="Dosis de Intervención",
+        help_text="Dosis específica administrada (debe coincidir con la del esquema)"
+    )
+    registrado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='aplicaciones_registradas',
+        verbose_name="Registrado por",
+        help_text="Usuario responsable que administró y registró esta aplicación específica"
+    )
+    observaciones = models.TextField(
+        blank=True,
+        verbose_name="Observaciones",
+        help_text="Notas específicas de esta aplicación (reacción adversa inmediata, sitio, etc.)"
+    )
+
+    class Meta:
+        verbose_name = "Aplicación de Intervención"
+        verbose_name_plural = "Aplicaciones de Intervenciones"
+        ordering = ['esquema_programatico__orden', 'dosis__intervencion__orden', 'dosis__orden']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['atencion', 'dosis'],
+                name='unique_aplicacion_atencion_dosis'
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if hasattr(self, 'esquema_programatico') and self.esquema_programatico and hasattr(self, 'dosis') and self.dosis:
+            validar_consistencia_esquema_dosis(self.esquema_programatico, self.dosis)
+
+        if hasattr(self, 'atencion') and self.atencion and hasattr(self, 'esquema_programatico') and self.esquema_programatico:
+            # Validar vigencia temporal en la fecha de atención
+            validar_vigencia_esquema_para_fecha(
+                self.esquema_programatico,
+                self.atencion.fecha_atencion,
+                usar_configuracion_historica=True
+            )
+
+    def save(self, *args, **kwargs):
+        # Asignación automática de dosis a partir del esquema si no estuviera seteada
+        if hasattr(self, 'esquema_programatico') and self.esquema_programatico and not getattr(self, 'dosis_id', None):
+            self.dosis = self.esquema_programatico.dosis
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    @property
+    def intervencion(self) -> Intervencion:
+        return self.dosis.intervencion
+
+    @property
+    def grupo_poblacional(self) -> GrupoPoblacional:
+        return self.esquema_programatico.grupo_poblacional
+
+    @property
+    def paciente(self):
+        return self.atencion.paciente
+
+    def __str__(self):
+        paciente_str = self.atencion.paciente.nombre_completo if hasattr(self, 'atencion') and self.atencion else "Paciente"
+        fecha_str = self.atencion.fecha_atencion.strftime('%d/%m/%Y') if hasattr(self, 'atencion') and self.atencion else ""
+        dosis_str = str(self.dosis) if hasattr(self, 'dosis') and self.dosis else "Dosis"
+        return f"{paciente_str} ➔ {dosis_str} ({fecha_str})"
+
 

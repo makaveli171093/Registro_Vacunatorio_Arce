@@ -1,10 +1,24 @@
 from django.urls import path
 from . import views
+from . import views_registro
 
 app_name = 'vacunacion'
 
 urlpatterns = [
-    # Panel de Configuración Programática
+    # ==========================================================================
+    # REGISTRO DIARIO DE VACUNACIÓN (FASE 04B)
+    # ==========================================================================
+    path('registro/', views_registro.RegistroDiarioView.as_view(), name='registro_diario'),
+    path('registro/buscar-pacientes/', views_registro.BuscarPacientesView.as_view(), name='registro_buscar_pacientes'),
+    path('registro/paciente-panel/', views_registro.PacientePanelHTMXView.as_view(), name='registro_paciente_panel'),
+    path('registro/crear-paciente/', views_registro.CrearPacienteModalView.as_view(), name='registro_crear_paciente'),
+    path('registro/guardar-atencion/', views_registro.GuardarAtencionHTMXView.as_view(), name='registro_guardar_atencion'),
+    path('registro/atenciones-dia/', views_registro.AtencionesDiaHTMXView.as_view(), name='registro_atenciones_dia'),
+    path('registro/atencion/<int:pk>/detalle/', views_registro.DetalleAtencionModalView.as_view(), name='registro_detalle_atencion'),
+
+    # ==========================================================================
+    # PANEL DE CONFIGURACIÓN PROGRAMÁTICA
+    # ==========================================================================
     path('configuracion/', views.ConfiguracionDashboardView.as_view(), name='configuracion_dashboard'),
 
     # Grupos Poblacionales y Versiones Normativas
