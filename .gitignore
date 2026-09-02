@@ -44,3 +44,9 @@ staticfiles/
 # OS
 .DS_Store
 Thumbs.db
+# Bases de datos locales
+*.sqlite3
+db.sqlite3
+
+# Backups locales
+backups/

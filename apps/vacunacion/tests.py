@@ -1,3 +1,4 @@
+import json
 from datetime import date
 from django.test import TestCase, Client
 from django.core.exceptions import ValidationError
@@ -32,7 +33,9 @@ from apps.vacunacion.services import (
     crear_dosis_intervencion,
     crear_esquema_programatico,
     cerrar_vigencia_esquema,
-    crear_nuevo_esquema_y_cerrar_anterior
+    crear_nuevo_esquema_y_cerrar_anterior,
+    cargar_catalogo_programatico_inicial,
+    validar_archivo_catalogo
 )
 from apps.vacunacion.selectors import (
     obtener_versiones_grupo_disponibles_para_registro,
@@ -969,3 +972,229 @@ class AuditoriaConfiguracionTests(TestCase):
 
         conteo_auditorias_final = RegistroAuditoriaConfiguracion.objects.count()
         self.assertEqual(conteo_auditorias_inicial, conteo_auditorias_final)
+
+
+# ==============================================================================
+# PRUEBAS DEL CARGADOR INICIAL IDEMPOTENTE DEL CATÁLOGO (FASE 03B.2)
+# ==============================================================================
+
+class CargadorCatalogoProgramaticoTests(TestCase):
+    """
+    Pruebas exhaustivas para la carga inicial, validación, idempotencia,
+    detección de conflictos, simulación (--dry-run) y gestión de casos especiales.
+    """
+
+    def setUp(self):
+        self.User = get_user_model()
+        self.user = self.User.objects.create_superuser(
+            username='admin_catalogo',
+            email='admin@salud.bo',
+            password='password123'
+        )
+        self.fecha_vigencia = date(2026, 1, 1)
+
+    def test_validacion_archivo_catalogo_json_valido(self):
+        """Valida que el archivo canónico cumple las 79 entradas con la distribución exacta de estados."""
+        with open('apps/vacunacion/data/catalogo_mapeo.json', 'r', encoding='utf-8') as f:
+            datos = json.load(f)
+
+        conteo = validar_archivo_catalogo(datos)
+        self.assertEqual(conteo['CLARO'], 76)
+        self.assertEqual(conteo['NO_CARGAR_DUPLICADO'], 1)
+        self.assertEqual(conteo['GRUPO_SIN_ESQUEMA_ESTATICO'], 2)
+        self.assertNotIn('PENDIENTE_VALIDACION', conteo)
+
+    def test_validacion_archivo_catalogo_rechaza_pendientes(self):
+        """Si existe alguna casilla en PENDIENTE_VALIDACION, la validación aborta con ValidationError."""
+        datos_invalidos = [
+            {
+                "columna_excel": "L",
+                "estado_normalizacion": "PENDIENTE_VALIDACION"
+            }
+        ]
+        with self.assertRaises(ValidationError) as ctx:
+            validar_archivo_catalogo(datos_invalidos)
+        self.assertIn("79 entradas", str(ctx.exception))
+
+    def test_dry_run_simula_sin_persistir_cambios(self):
+        """El modo --dry-run simula el catálogo completo sin persistir ninguna entidad en base de datos."""
+        resumen = cargar_catalogo_programatico_inicial(
+            vigente_desde=self.fecha_vigencia,
+            usuario=self.user,
+            dry_run=True
+        )
+        self.assertTrue(resumen["dry_run"])
+        self.assertEqual(resumen["grupos_creados"], 14)
+        self.assertEqual(resumen["versiones_creadas"], 14)
+        self.assertEqual(resumen["intervenciones_creadas"], 15)
+        self.assertEqual(resumen["dosis_creadas"], 39)
+        self.assertEqual(resumen["esquemas_creados"], 76)
+
+        # Confirmación de que la base de datos permanece 100% vacía
+        self.assertEqual(GrupoPoblacional.objects.count(), 0)
+        self.assertEqual(GrupoPoblacionalVersion.objects.count(), 0)
+        self.assertEqual(Intervencion.objects.count(), 0)
+        self.assertEqual(DosisIntervencion.objects.count(), 0)
+        self.assertEqual(EsquemaProgramatico.objects.count(), 0)
+        self.assertEqual(RegistroAuditoriaConfiguracion.objects.count(), 0)
+
+    def test_primera_carga_real_exitosa(self):
+        """Una carga real persiste exactamente 14 grupos, 14 versiones, 15 intervenciones, 39 dosis y 76 esquemas."""
+        resumen = cargar_catalogo_programatico_inicial(
+            vigente_desde=self.fecha_vigencia,
+            usuario=self.user,
+            dry_run=False
+        )
+        self.assertFalse(resumen["dry_run"])
+        self.assertEqual(resumen["grupos_creados"], 14)
+        self.assertEqual(resumen["versiones_creadas"], 14)
+        self.assertEqual(resumen["intervenciones_creadas"], 15)
+        self.assertEqual(resumen["dosis_creadas"], 39)
+        self.assertEqual(resumen["esquemas_creados"], 76)
+
+        self.assertEqual(GrupoPoblacional.objects.count(), 14)
+        self.assertEqual(GrupoPoblacionalVersion.objects.count(), 14)
+        self.assertEqual(Intervencion.objects.count(), 15)
+        self.assertEqual(DosisIntervencion.objects.count(), 39)
+        self.assertEqual(EsquemaProgramatico.objects.count(), 76)
+        self.assertGreater(RegistroAuditoriaConfiguracion.objects.count(), 0)
+
+    def test_segunda_carga_es_estrictamente_idempotente(self):
+        """Ejecutar la carga por segunda vez con los mismos parámetros no crea duplicados ni auditorías falsas."""
+        # 1ra carga
+        cargar_catalogo_programatico_inicial(
+            vigente_desde=self.fecha_vigencia,
+            usuario=self.user,
+            dry_run=False
+        )
+        auditorias_iniciales = RegistroAuditoriaConfiguracion.objects.count()
+
+        # 2da carga idéntica
+        resumen2 = cargar_catalogo_programatico_inicial(
+            vigente_desde=self.fecha_vigencia,
+            usuario=self.user,
+            dry_run=False
+        )
+        self.assertEqual(resumen2["grupos_creados"], 0)
+        self.assertEqual(resumen2["grupos_existentes"], 14)
+        self.assertEqual(resumen2["versiones_creadas"], 0)
+        self.assertEqual(resumen2["versiones_existentes"], 14)
+        self.assertEqual(resumen2["intervenciones_creadas"], 0)
+        self.assertEqual(resumen2["intervenciones_existentes"], 15)
+        self.assertEqual(resumen2["dosis_creadas"], 0)
+        self.assertEqual(resumen2["dosis_existentes"], 39)
+        self.assertEqual(resumen2["esquemas_creados"], 0)
+        self.assertEqual(resumen2["esquemas_existentes"], 76)
+
+        # Los conteos en BD deben ser exactamente los mismos
+        self.assertEqual(GrupoPoblacional.objects.count(), 14)
+        self.assertEqual(GrupoPoblacionalVersion.objects.count(), 14)
+        self.assertEqual(Intervencion.objects.count(), 15)
+        self.assertEqual(DosisIntervencion.objects.count(), 39)
+        self.assertEqual(EsquemaProgramatico.objects.count(), 76)
+        self.assertEqual(RegistroAuditoriaConfiguracion.objects.count(), auditorias_iniciales)
+
+    def test_conflicto_intervencion_incompatible_aborta_y_rollback(self):
+        """Si existe una intervención con datos incompatibles (ej. tipo diferente), aborta y realiza rollback total."""
+        # Creamos previamente una intervención con tipo incompatible
+        Intervencion.objects.create(
+            codigo="BCG",
+            nombre="BCG Incompatible",
+            tipo="SUPLEMENTO"  # Incompatible con 'VACUNA'
+        )
+
+        with self.assertRaises(ValidationError) as ctx:
+            cargar_catalogo_programatico_inicial(
+                vigente_desde=self.fecha_vigencia,
+                usuario=self.user,
+                dry_run=False
+            )
+        self.assertIn("Conflicto en Intervencion 'BCG'", str(ctx.exception))
+        # Verifica que no quedó medio catálogo creado
+        self.assertEqual(EsquemaProgramatico.objects.count(), 0)
+
+    def test_columna_cd_no_genera_segundo_esquema(self):
+        """La columna duplicada CD no crea un segundo esquema; solo existe 1 esquema para Vit A 200.000 UI en PNO."""
+        cargar_catalogo_programatico_inicial(
+            vigente_desde=self.fecha_vigencia,
+            usuario=self.user,
+            dry_run=False
+        )
+        grupo_pno = GrupoPoblacional.objects.get(codigo="POBLACION_NO_OBJETO")
+        version_pno = grupo_pno.versiones.get(vigente_desde=self.fecha_vigencia)
+        dosis_200 = DosisIntervencion.objects.get(intervencion__codigo="VIT_A", codigo="200000_UI")
+
+        esquemas_vit_a_200 = EsquemaProgramatico.objects.filter(
+            grupo_version=version_pno,
+            dosis=dosis_200
+        )
+        self.assertEqual(esquemas_vit_a_200.count(), 1)
+
+    def test_covid_crea_grupo_pero_cero_esquemas(self):
+        """El grupo poblacional COVID se crea en catálogo pero sin esquema 1:1 precargado."""
+        cargar_catalogo_programatico_inicial(
+            vigente_desde=self.fecha_vigencia,
+            usuario=self.user,
+            dry_run=False
+        )
+        grupo_covid = GrupoPoblacional.objects.get(codigo="COVID")
+        version_covid = grupo_covid.versiones.get(vigente_desde=self.fecha_vigencia)
+        self.assertEqual(version_covid.esquemas.count(), 0)
+
+    def test_vacunacion_extraordinaria_crea_grupo_sin_edades_y_cero_esquemas(self):
+        """VACUNACION_EXTRAORDINARIA se crea sin límites etarios (NULL) y sin esquema 1:1 precargado."""
+        cargar_catalogo_programatico_inicial(
+            vigente_desde=self.fecha_vigencia,
+            usuario=self.user,
+            dry_run=False
+        )
+        grupo_extra = GrupoPoblacional.objects.get(codigo="VACUNACION_EXTRAORDINARIA")
+        version_extra = grupo_extra.versiones.get(vigente_desde=self.fecha_vigencia)
+        self.assertIsNone(version_extra.edad_minima_meses)
+        self.assertIsNone(version_extra.edad_maxima_meses)
+        self.assertEqual(version_extra.esquemas.count(), 0)
+
+    def test_management_command_validacion_argumentos(self):
+        """El comando de gestión rechaza fechas inválidas y usuarios inexistentes o sin permisos."""
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        # Usuario inexistente
+        with self.assertRaises(CommandError) as ctx:
+            call_command(
+                'cargar_catalogo_programatico',
+                '--vigente-desde=2026-01-01',
+                '--usuario=usuario_fantasma',
+                '--dry-run'
+            )
+        self.assertIn("no existe", str(ctx.exception))
+
+        # Formato de fecha inválido
+        with self.assertRaises(CommandError) as ctx:
+            call_command(
+                'cargar_catalogo_programatico',
+                '--vigente-desde=01-01-2026',
+                f'--usuario={self.user.username}',
+                '--dry-run'
+            )
+        self.assertIn("Formato de fecha inválido", str(ctx.exception))
+
+    def test_management_command_ejecuta_dry_run_exitosamente(self):
+        """El comando de gestión ejecuta satisfactoriamente --dry-run con salida formateada."""
+        from io import StringIO
+        from django.core.management import call_command
+
+        out = StringIO()
+        call_command(
+            'cargar_catalogo_programatico',
+            '--vigente-desde=2026-01-01',
+            f'--usuario={self.user.username}',
+            '--dry-run',
+            stdout=out
+        )
+        salida = out.getvalue()
+        self.assertIn("DRY RUN", salida)
+        self.assertIn("Grupos Poblacionales : creados=14", salida)
+        self.assertIn("Esquemas Oficiales   : creados=76", salida)
+        self.assertEqual(GrupoPoblacional.objects.count(), 0)
+

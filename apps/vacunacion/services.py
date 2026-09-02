@@ -379,3 +379,564 @@ def crear_nuevo_esquema_y_cerrar_anterior(
         ip_address=ip_address
     )
     return nuevo_esquema
+
+
+# ==============================================================================
+# CARGADOR INICIAL IDEMPOTENTE DEL CATÁLOGO PROGRAMÁTICO (FASE 03B.2)
+# ==============================================================================
+
+DEFINICION_GRUPOS_POBLACIONALES = {
+    "MENOR_1": {
+        "nombre": "Menores de 1 año",
+        "descripcion": "Población menor de 1 año (0 a 11 meses)",
+        "orden": 10,
+        "edad_minima_meses": 0,
+        "edad_maxima_meses": 11,
+    },
+    "1_ANIO": {
+        "nombre": "De 1 año (12 a 23 m)",
+        "descripcion": "Niños y niñas de 1 año (12 a 23 meses)",
+        "orden": 20,
+        "edad_minima_meses": 12,
+        "edad_maxima_meses": 23,
+    },
+    "2_ANIOS": {
+        "nombre": "2 años (24 a 35 m)",
+        "descripcion": "Niños y niñas de 2 años (24 a 35 meses)",
+        "orden": 30,
+        "edad_minima_meses": 24,
+        "edad_maxima_meses": 35,
+    },
+    "3_ANIOS": {
+        "nombre": "3 años (36 a 47 m)",
+        "descripcion": "Niños y niñas de 3 años (36 a 47 meses)",
+        "orden": 40,
+        "edad_minima_meses": 36,
+        "edad_maxima_meses": 47,
+    },
+    "4_ANIOS": {
+        "nombre": "4 años (48 a 59 m)",
+        "descripcion": "Niños y niñas de 4 años (48 a 59 meses)",
+        "orden": 50,
+        "edad_minima_meses": 48,
+        "edad_maxima_meses": 59,
+    },
+    "5_A_49_ANIOS": {
+        "nombre": "5 a 49 años",
+        "descripcion": "Población de 5 a 49 años (60 a 599 meses)",
+        "orden": 60,
+        "edad_minima_meses": 60,
+        "edad_maxima_meses": 599,
+    },
+    "7_A_49_ANIOS": {
+        "nombre": "7 a 49 años",
+        "descripcion": "Población de 7 a 49 años (84 a 599 meses)",
+        "orden": 70,
+        "edad_minima_meses": 84,
+        "edad_maxima_meses": 599,
+    },
+    "10_ANIOS": {
+        "nombre": "10 años",
+        "descripcion": "Cohorte escolar de 10 años (120 a 131 meses)",
+        "orden": 80,
+        "edad_minima_meses": 120,
+        "edad_maxima_meses": 131,
+    },
+    "TRAB_SALUD_OTROS": {
+        "nombre": "Trabajadores de Salud y Otros",
+        "descripcion": "Personal de salud y trabajadores esenciales",
+        "orden": 90,
+        "edad_minima_meses": None,
+        "edad_maxima_meses": None,
+    },
+    "MAYOR_60": {
+        "nombre": "Mayores de 60 años",
+        "descripcion": "Adultos mayores de 60 años (720 o más meses)",
+        "orden": 100,
+        "edad_minima_meses": 720,
+        "edad_maxima_meses": None,
+    },
+    "POBLACION_NO_OBJETO": {
+        "nombre": "Población No Objeto",
+        "descripcion": "Población no comprendida en los grupos regulares",
+        "orden": 110,
+        "edad_minima_meses": None,
+        "edad_maxima_meses": None,
+    },
+    "COVID": {
+        "nombre": "COVID-19",
+        "descripcion": "Población objetivo para vacunación contra COVID-19",
+        "orden": 120,
+        "edad_minima_meses": None,
+        "edad_maxima_meses": None,
+    },
+    "OTROS": {
+        "nombre": "Otros Grupos",
+        "descripcion": "Otros grupos poblacionales o especiales",
+        "orden": 130,
+        "edad_minima_meses": None,
+        "edad_maxima_meses": None,
+    },
+    "VACUNACION_EXTRAORDINARIA": {
+        "nombre": "Vacunación Extraordinaria",
+        "descripcion": "Vacunación a grupos no tipificados en rangos etarios ordinarios",
+        "orden": 140,
+        "edad_minima_meses": None,
+        "edad_maxima_meses": None,
+    },
+}
+
+DEFINICION_INTERVENCIONES = {
+    "BCG": {
+        "nombre": "Vacuna BCG",
+        "nombre_corto": "BCG",
+        "tipo": "VACUNA",
+        "orden": 10,
+        "descripcion": "Vacuna contra tuberculosis para recién nacidos",
+    },
+    "PENTA": {
+        "nombre": "Vacuna Pentavalente",
+        "nombre_corto": "Penta",
+        "tipo": "VACUNA",
+        "orden": 20,
+        "descripcion": "Difteria, Tétanos, Tos Ferina, Hepatitis B, Hib",
+    },
+    "IPV": {
+        "nombre": "Vacuna Polio Inactivada",
+        "nombre_corto": "IPV",
+        "tipo": "VACUNA",
+        "orden": 30,
+        "descripcion": "Vacuna inactivada inyectable contra poliomielitis",
+    },
+    "OPV": {
+        "nombre": "Vacuna Polio Oral",
+        "nombre_corto": "OPV",
+        "tipo": "VACUNA",
+        "orden": 40,
+        "descripcion": "Vacuna oral bivalente contra poliomielitis",
+    },
+    "ROTAVIRUS": {
+        "nombre": "Vacuna Antirotavirus",
+        "nombre_corto": "Rotavirus",
+        "tipo": "VACUNA",
+        "orden": 50,
+        "descripcion": "Vacuna contra rotavirus",
+    },
+    "INFLUENZA": {
+        "nombre": "Vacuna contra la Influenza",
+        "nombre_corto": "Influenza",
+        "tipo": "VACUNA",
+        "orden": 60,
+        "descripcion": "Vacuna estacional contra influenza",
+    },
+    "NEUMOCOCICA": {
+        "nombre": "Vacuna Neumocócica Conjugada",
+        "nombre_corto": "Neumocócica",
+        "tipo": "VACUNA",
+        "orden": 70,
+        "descripcion": "Vacuna contra neumococo",
+    },
+    "SRP": {
+        "nombre": "Vacuna Triple Viral (SRP)",
+        "nombre_corto": "SRP",
+        "tipo": "VACUNA",
+        "orden": 80,
+        "descripcion": "Sarampión, Rubeola, Paperas",
+    },
+    "FA": {
+        "nombre": "Vacuna Fiebre Amarilla",
+        "nombre_corto": "FA",
+        "tipo": "VACUNA",
+        "orden": 90,
+        "descripcion": "Vacuna contra la fiebre amarilla",
+    },
+    "ANTI_TETANICA": {
+        "nombre": "Vacuna Antitetánica",
+        "nombre_corto": "Antitetánica",
+        "tipo": "VACUNA",
+        "orden": 100,
+        "descripcion": "Toxoide tetánico",
+    },
+    "SR": {
+        "nombre": "Vacuna Doble Viral (SR)",
+        "nombre_corto": "SR",
+        "tipo": "VACUNA",
+        "orden": 110,
+        "descripcion": "Sarampión y Rubeola",
+    },
+    "VPH": {
+        "nombre": "Vacuna contra Virus del Papiloma Humano",
+        "nombre_corto": "VPH",
+        "tipo": "VACUNA",
+        "orden": 120,
+        "descripcion": "Vacuna contra VPH",
+    },
+    "HEP_B": {
+        "nombre": "Vacuna contra Hepatitis B",
+        "nombre_corto": "Hep B",
+        "tipo": "VACUNA",
+        "orden": 130,
+        "descripcion": "Vacuna recombinante contra Hepatitis B",
+    },
+    "VIT_A": {
+        "nombre": "Suplemento de Vitamina A",
+        "nombre_corto": "Vit A",
+        "tipo": "SUPLEMENTO",
+        "orden": 140,
+        "descripcion": "Suplementación con Vitamina A",
+    },
+    "DT": {
+        "nombre": "Vacuna dT / DT Adulto",
+        "nombre_corto": "dT/DT",
+        "tipo": "VACUNA",
+        "orden": 150,
+        "descripcion": "Difteria y Tétanos en adultos / población no objeto",
+    },
+}
+
+DEFINICION_DOSIS = {
+    "ANTI_TETANICA": [
+        ("1RA", "1ra Dosis", 1),
+        ("2DA", "2da Dosis", 2),
+        ("3RA", "3ra Dosis", 3),
+        ("4TA", "4ta Dosis", 4),
+        ("5TA", "5ta Dosis", 5),
+    ],
+    "BCG": [
+        ("UNICA", "Dosis Única", 1),
+    ],
+    "DT": [
+        ("1RA", "1ra Dosis", 1),
+        ("2DA", "2da Dosis", 2),
+        ("3RA", "3ra Dosis", 3),
+        ("4TA", "4ta Dosis", 4),
+        ("5TA", "5ta Dosis", 5),
+    ],
+    "FA": [
+        ("UNICA", "Dosis Única", 1),
+    ],
+    "HEP_B": [
+        ("1RA", "1ra Dosis", 1),
+        ("2DA", "2da Dosis", 2),
+        ("3RA", "3ra Dosis", 3),
+    ],
+    "INFLUENZA": [
+        ("1RA", "1ra Dosis", 1),
+        ("2DA", "2da Dosis", 2),
+        ("DOSIS_ANUAL", "Dosis Anual", 3),
+    ],
+    "IPV": [
+        ("1RA", "1ra Dosis (IPV)", 1),
+        ("3RA", "3ra Dosis (IPV)", 2),
+    ],
+    "NEUMOCOCICA": [
+        ("1RA", "1ra Dosis", 1),
+        ("2DA", "2da Dosis", 2),
+        ("3RA", "3ra Dosis", 3),
+    ],
+    "OPV": [
+        ("2DA", "2da Dosis (OPV)", 1),
+        ("4TA", "4ta Dosis (1er Refuerzo OPV)", 2),
+        ("5TA", "5ta Dosis (2do Refuerzo OPV)", 3),
+    ],
+    "PENTA": [
+        ("1RA", "1ra Dosis", 1),
+        ("2DA", "2da Dosis", 2),
+        ("3RA", "3ra Dosis", 3),
+        ("4TA", "4ta Dosis (1er Refuerzo)", 4),
+        ("5TA", "5ta Dosis (2do Refuerzo)", 5),
+    ],
+    "ROTAVIRUS": [
+        ("1RA", "1ra Dosis", 1),
+        ("2DA", "2da Dosis", 2),
+    ],
+    "SR": [
+        ("UNICA", "Dosis Única", 1),
+    ],
+    "SRP": [
+        ("1RA", "1ra Dosis", 1),
+        ("2DA", "2da Dosis", 2),
+    ],
+    "VIT_A": [
+        ("100000_UI", "100.000 UI", 1),
+        ("200000_UI", "200.000 UI", 2),
+    ],
+    "VPH": [
+        ("UNICA", "Dosis Única", 1),
+    ],
+}
+
+
+def validar_archivo_catalogo(datos_catalogo: list[dict]) -> dict:
+    """
+    Valida exhaustivamente la estructura y estados del catálogo JSON antes de cualquier escritura.
+    """
+    if len(datos_catalogo) != 79:
+        raise ValidationError(f"El catálogo debe tener exactamente 79 entradas. Se encontraron {len(datos_catalogo)}.")
+
+    conteo_estados = {}
+    combinaciones_claras = []
+
+    for idx, item in enumerate(datos_catalogo, 1):
+        columna = item.get("columna_excel", f"#{idx}")
+        estado = item.get("estado_normalizacion")
+        conteo_estados[estado] = conteo_estados.get(estado, 0) + 1
+
+        if estado == "PENDIENTE_VALIDACION":
+            raise ValidationError(
+                f"La columna {columna} se encuentra en estado 'PENDIENTE_VALIDACION'. No se admiten cargas con decisiones abiertas."
+            )
+
+        if estado == "CLARO":
+            grupo = item.get("grupo_codigo_propuesto")
+            intervencion = item.get("intervencion_codigo_propuesto")
+            dosis = item.get("dosis_codigo_propuesto")
+            tipo = item.get("tipo_propuesto")
+
+            if not grupo or not intervencion or not dosis:
+                raise ValidationError(f"La columna {columna} (CLARO) tiene campos requeridos incompletos.")
+
+            if grupo not in DEFINICION_GRUPOS_POBLACIONALES:
+                raise ValidationError(f"La columna {columna} referencia un grupo desconocido '{grupo}'.")
+
+            if intervencion not in DEFINICION_INTERVENCIONES:
+                raise ValidationError(f"La columna {columna} referencia una intervención desconocida '{intervencion}'.")
+
+            if tipo not in ["VACUNA", "SUPLEMENTO", "OTRO"]:
+                raise ValidationError(f"La columna {columna} tiene un tipo inválido '{tipo}'.")
+
+            combinacion = (grupo, intervencion, dosis)
+            if combinacion in combinaciones_claras:
+                raise ValidationError(
+                    f"Combinación duplicada en entradas cargables: {combinacion} (en columna {columna})."
+                )
+            combinaciones_claras.append(combinacion)
+
+    if conteo_estados.get("CLARO", 0) != 76:
+        raise ValidationError(f"Se esperaban 76 entradas 'CLARO'. Se encontraron {conteo_estados.get('CLARO', 0)}.")
+
+    if conteo_estados.get("NO_CARGAR_DUPLICADO", 0) != 1:
+        raise ValidationError(f"Se esperaba 1 entrada 'NO_CARGAR_DUPLICADO'. Se encontraron {conteo_estados.get('NO_CARGAR_DUPLICADO', 0)}.")
+
+    if conteo_estados.get("GRUPO_SIN_ESQUEMA_ESTATICO", 0) != 2:
+        raise ValidationError(f"Se esperaban 2 entradas 'GRUPO_SIN_ESQUEMA_ESTATICO'. Se encontraron {conteo_estados.get('GRUPO_SIN_ESQUEMA_ESTATICO', 0)}.")
+
+    return conteo_estados
+
+
+@transaction.atomic
+def cargar_catalogo_programatico_inicial(
+    vigente_desde: date,
+    usuario,
+    nombre_version: str = "Configuración programática institucional 2026",
+    dry_run: bool = False,
+    catalogo_path: str = None,
+    ip_address: str = None
+) -> dict:
+    """
+    Carga de forma idempotente, estructurada y atómica el catálogo programático oficial (79 casillas).
+    Valida la integridad previa, aplica las decisiones institucionales autorizadas, audita cada creación
+    y soporta ejecución en modo simulación (--dry-run).
+    """
+    import os
+    import json
+
+    if not vigente_desde:
+        raise ValidationError("La fecha de vigencia inicial (--vigente-desde) es obligatoria y no puede ser nula.")
+
+    if not usuario:
+        raise ValidationError("El usuario responsable de la carga inicial es obligatorio para auditoría.")
+
+    if not catalogo_path:
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        catalogo_path = os.path.join(base_dir, "data", "catalogo_mapeo.json")
+
+    if not os.path.exists(catalogo_path):
+        raise ValidationError(f"No se encontró el archivo de catálogo en: {catalogo_path}")
+
+    with open(catalogo_path, "r", encoding="utf-8") as f:
+        datos_catalogo = json.load(f)
+
+    # 1. Validación previa exhaustiva del archivo
+    validar_archivo_catalogo(datos_catalogo)
+
+    resumen = {
+        "dry_run": dry_run,
+        "vigente_desde": vigente_desde,
+        "nombre_version": nombre_version,
+        "grupos_creados": 0,
+        "grupos_existentes": 0,
+        "versiones_creadas": 0,
+        "versiones_existentes": 0,
+        "intervenciones_creadas": 0,
+        "intervenciones_existentes": 0,
+        "dosis_creadas": 0,
+        "dosis_existentes": 0,
+        "esquemas_creados": 0,
+        "esquemas_existentes": 0,
+        "ignoradas_duplicadas": ["CD"],
+        "grupos_sin_esquema_estatico": ["COVID", "VACUNACION_EXTRAORDINARIA"],
+    }
+
+    # Mapa en memoria para enlazar entidades
+    instancias_grupos = {}
+    instancias_versiones = {}
+    instancias_intervenciones = {}
+    instancias_dosis = {}
+
+    # 2. Carga / Verificación de Grupos Poblacionales y sus Versiones Iniciales
+    for codigo_grupo, def_grupo in DEFINICION_GRUPOS_POBLACIONALES.items():
+        grupo_existente = GrupoPoblacional.objects.filter(codigo=codigo_grupo).first()
+        if grupo_existente:
+            if grupo_existente.nombre != def_grupo["nombre"]:
+                raise ValidationError(
+                    f"Conflicto en GrupoPoblacional '{codigo_grupo}': el nombre existente '{grupo_existente.nombre}' "
+                    f"difiere del catálogo '{def_grupo['nombre']}'."
+                )
+            grupo = grupo_existente
+            resumen["grupos_existentes"] += 1
+        else:
+            grupo = crear_grupo_poblacional(
+                codigo=codigo_grupo,
+                nombre=def_grupo["nombre"],
+                descripcion=def_grupo["descripcion"],
+                orden=def_grupo["orden"],
+                activo=True,
+                usuario=usuario,
+                ip_address=ip_address
+            )
+            resumen["grupos_creados"] += 1
+        instancias_grupos[codigo_grupo] = grupo
+
+        # Versión inicial para el grupo en vigente_desde
+        version_existente = GrupoPoblacionalVersion.objects.filter(
+            grupo_poblacional=grupo,
+            vigente_desde=vigente_desde
+        ).first()
+
+        if version_existente:
+            if (
+                version_existente.edad_minima_meses != def_grupo["edad_minima_meses"]
+                or version_existente.edad_maxima_meses != def_grupo["edad_maxima_meses"]
+            ):
+                raise ValidationError(
+                    f"Conflicto en GrupoPoblacionalVersion para '{codigo_grupo}' en fecha {vigente_desde}: "
+                    f"los rangos etarios existentes ({version_existente.edad_minima_meses}-{version_existente.edad_maxima_meses}) "
+                    f"difieren de la definición del catálogo ({def_grupo['edad_minima_meses']}-{def_grupo['edad_maxima_meses']})."
+                )
+            version = version_existente
+            resumen["versiones_existentes"] += 1
+        else:
+            version = crear_version_grupo_poblacional(
+                grupo=grupo,
+                vigente_desde=vigente_desde,
+                vigente_hasta=None,
+                edad_minima_meses=def_grupo["edad_minima_meses"],
+                edad_maxima_meses=def_grupo["edad_maxima_meses"],
+                nombre_version=nombre_version,
+                descripcion=def_grupo["descripcion"],
+                activo=True,
+                usuario=usuario,
+                ip_address=ip_address
+            )
+            resumen["versiones_creadas"] += 1
+        instancias_versiones[codigo_grupo] = version
+
+    # 3. Carga / Verificación de Intervenciones
+    for codigo_int, def_int in DEFINICION_INTERVENCIONES.items():
+        interv_existente = Intervencion.objects.filter(codigo=codigo_int).first()
+        if interv_existente:
+            if interv_existente.tipo != def_int["tipo"]:
+                raise ValidationError(
+                    f"Conflicto en Intervencion '{codigo_int}': el tipo existente '{interv_existente.tipo}' "
+                    f"difiere del tipo en el catálogo '{def_int['tipo']}'."
+                )
+            intervencion = interv_existente
+            resumen["intervenciones_existentes"] += 1
+        else:
+            intervencion = crear_intervencion(
+                codigo=codigo_int,
+                nombre=def_int["nombre"],
+                nombre_corto=def_int["nombre_corto"],
+                descripcion=def_int["descripcion"],
+                tipo=def_int["tipo"],
+                activa=True,
+                orden=def_int["orden"],
+                usuario=usuario,
+                ip_address=ip_address
+            )
+            resumen["intervenciones_creadas"] += 1
+        instancias_intervenciones[codigo_int] = intervencion
+
+    # 4. Carga / Verificación de Dosis por Intervención
+    for codigo_int, lista_dosis in DEFINICION_DOSIS.items():
+        intervencion = instancias_intervenciones[codigo_int]
+        for codigo_dosis, nombre_dosis, orden_dosis in lista_dosis:
+            dosis_existente = DosisIntervencion.objects.filter(
+                intervencion=intervencion,
+                codigo=codigo_dosis
+            ).first()
+
+            if dosis_existente:
+                dosis = dosis_existente
+                resumen["dosis_existentes"] += 1
+            else:
+                dosis = crear_dosis_intervencion(
+                    intervencion=intervencion,
+                    codigo=codigo_dosis,
+                    nombre=nombre_dosis,
+                    orden=orden_dosis,
+                    activa=True,
+                    usuario=usuario,
+                    ip_address=ip_address
+                )
+                resumen["dosis_creadas"] += 1
+            instancias_dosis[(codigo_int, codigo_dosis)] = dosis
+
+    # 5. Carga / Verificación de Esquemas Programáticos (76 casillas CLARO en orden exacto de Excel)
+    esquema_orden = 1
+    for item in datos_catalogo:
+        if item.get("estado_normalizacion") != "CLARO":
+            continue
+
+        codigo_grupo = item["grupo_codigo_propuesto"]
+        codigo_int = item["intervencion_codigo_propuesto"]
+        codigo_dosis = item["dosis_codigo_propuesto"]
+
+        version = instancias_versiones[codigo_grupo]
+        dosis = instancias_dosis[(codigo_int, codigo_dosis)]
+
+        esquema_existente = EsquemaProgramatico.objects.filter(
+            grupo_version=version,
+            dosis=dosis,
+            vigente_desde=vigente_desde
+        ).first()
+
+        if esquema_existente:
+            if esquema_existente.vigente_hasta is not None:
+                raise ValidationError(
+                    f"Conflicto en EsquemaProgramatico existente ({codigo_grupo} ➔ {dosis}): "
+                    f"tiene vigencia cerrada al {esquema_existente.vigente_hasta}."
+                )
+            resumen["esquemas_existentes"] += 1
+        else:
+            crear_esquema_programatico(
+                grupo_version=version,
+                dosis=dosis,
+                vigente_desde=vigente_desde,
+                vigente_hasta=None,
+                orden=esquema_orden,
+                activo=True,
+                usuario=usuario,
+                ip_address=ip_address
+            )
+            resumen["esquemas_creados"] += 1
+
+        esquema_orden += 1
+
+    # 6. Manejo de simulación (--dry-run)
+    if dry_run:
+        transaction.set_rollback(True)
+
+    return resumen
+

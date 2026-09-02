@@ -53,11 +53,11 @@
     "intervencion_original": "ANTI POLIO",
     "dosis_original": "1ra IPV",
     "grupo_codigo_propuesto": "MENOR_1",
-    "intervencion_codigo_propuesto": "POLIO",
-    "dosis_codigo_propuesto": "1RA_IPV",
+    "intervencion_codigo_propuesto": "IPV",
+    "dosis_codigo_propuesto": "1RA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "1ra dosis IPV inyectable. Pendiente definir si IPV/OPV se unifican bajo POLIO o biológicos separados."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "1ra dosis IPV inyectable (2 meses de edad). Decisión institucional: IPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "Q",
@@ -65,11 +65,11 @@
     "intervencion_original": "ANTI POLIO",
     "dosis_original": "2",
     "grupo_codigo_propuesto": "MENOR_1",
-    "intervencion_codigo_propuesto": "POLIO",
+    "intervencion_codigo_propuesto": "OPV",
     "dosis_codigo_propuesto": "2DA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "2da dosis Polio (bOPV / fIPV según normativa PAI)."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "2da dosis Polio oral bOPV (4 meses de edad). Decisión institucional: OPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "R",
@@ -77,11 +77,11 @@
     "intervencion_original": "ANTI POLIO",
     "dosis_original": "3ra IPV",
     "grupo_codigo_propuesto": "MENOR_1",
-    "intervencion_codigo_propuesto": "POLIO",
-    "dosis_codigo_propuesto": "3RA_IPV",
+    "intervencion_codigo_propuesto": "IPV",
+    "dosis_codigo_propuesto": "3RA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "3ra dosis registrada con etiqueta IPV. Requiere confirmación clínica."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "3ra dosis IPV inyectable (6 meses de edad). Decisión institucional: IPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "S",
@@ -269,11 +269,11 @@
     "intervencion_original": "OPV ANTI POLIO",
     "dosis_original": "1ra IPV",
     "grupo_codigo_propuesto": "1_ANIO",
-    "intervencion_codigo_propuesto": "POLIO",
-    "dosis_codigo_propuesto": "1RA_IPV",
+    "intervencion_codigo_propuesto": "IPV",
+    "dosis_codigo_propuesto": "1RA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "1ra dosis IPV para rezagados de 1 año. Pendiente validación IPV/OPV."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "1ra dosis IPV para rezagados de 1 año. Decisión institucional: IPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "AI",
@@ -281,11 +281,11 @@
     "intervencion_original": "OPV ANTI POLIO",
     "dosis_original": "2",
     "grupo_codigo_propuesto": "1_ANIO",
-    "intervencion_codigo_propuesto": "POLIO",
+    "intervencion_codigo_propuesto": "OPV",
     "dosis_codigo_propuesto": "2DA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "2da dosis Polio para rezagados de 1 año. Pendiente validación IPV/OPV."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "2da dosis Polio oral para rezagados de 1 año. Decisión institucional: OPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "AJ",
@@ -293,11 +293,11 @@
     "intervencion_original": "OPV ANTI POLIO",
     "dosis_original": "3ra IPV",
     "grupo_codigo_propuesto": "1_ANIO",
-    "intervencion_codigo_propuesto": "POLIO",
-    "dosis_codigo_propuesto": "3RA_IPV",
+    "intervencion_codigo_propuesto": "IPV",
+    "dosis_codigo_propuesto": "3RA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "3ra dosis IPV para rezagados de 1 año. Pendiente validación IPV/OPV."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "3ra dosis IPV para rezagados de 1 año. Decisión institucional: IPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "AK",
@@ -305,11 +305,11 @@
     "intervencion_original": "OPV ANTI POLIO",
     "dosis_original": "4",
     "grupo_codigo_propuesto": "1_ANIO",
-    "intervencion_codigo_propuesto": "POLIO",
+    "intervencion_codigo_propuesto": "OPV",
     "dosis_codigo_propuesto": "4TA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "4ta dosis Polio (1er refuerzo a los 18-23 meses). Pendiente validación IPV/OPV."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "4ta dosis Polio oral (1er refuerzo a los 18-23 meses). Decisión institucional: OPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "AL",
@@ -321,7 +321,7 @@
     "dosis_codigo_propuesto": "1RA",
     "tipo_propuesto": "VACUNA",
     "estado_normalizacion": "CLARO",
-    "observaciones": "1ra dosis SRP para rezagados de 2 años. Normalización SRP aprobada."
+    "observaciones": "1ra dosis SRP rezagados 2 años. Normalización SRP aprobada."
   },
   {
     "columna_excel": "AM",
@@ -333,7 +333,7 @@
     "dosis_codigo_propuesto": "2DA",
     "tipo_propuesto": "VACUNA",
     "estado_normalizacion": "CLARO",
-    "observaciones": "2da dosis SRP para rezagados de 2 años (normalización 2daSRP -> SRP con dosis 2DA aprobada)."
+    "observaciones": "2da dosis SRP rezagados 2 años (normalización 2daSRP -> SRP con dosis 2DA aprobada)."
   },
   {
     "columna_excel": "AN",
@@ -345,7 +345,7 @@
     "dosis_codigo_propuesto": "UNICA",
     "tipo_propuesto": "VACUNA",
     "estado_normalizacion": "CLARO",
-    "observaciones": "Fiebre Amarilla dosis única para rezagados de 2 años."
+    "observaciones": "Fiebre Amarilla dosis única rezagados 2 años."
   },
   {
     "columna_excel": "AO",
@@ -357,7 +357,7 @@
     "dosis_codigo_propuesto": "DOSIS_ANUAL",
     "tipo_propuesto": "VACUNA",
     "estado_normalizacion": "CLARO",
-    "observaciones": "Influenza dosis anual para niños de 2 años. Normalización INFLUENZA aprobada."
+    "observaciones": "Influenza dosis anual niños 2 años. Normalización INFLUENZA aprobada."
   },
   {
     "columna_excel": "AP",
@@ -369,7 +369,7 @@
     "dosis_codigo_propuesto": "1RA",
     "tipo_propuesto": "VACUNA",
     "estado_normalizacion": "CLARO",
-    "observaciones": "Variante ortográfica PENTAVA LENTE normalizada a PENTA (1ra dosis rezagados 2 años) aprobada."
+    "observaciones": "Variante PENTAVA LENTE normalizada a PENTA (1ra dosis rezagados 2 años) aprobada."
   },
   {
     "columna_excel": "AQ",
@@ -413,11 +413,11 @@
     "intervencion_original": "OPV ANTIPOLIO",
     "dosis_original": "1ra IPV",
     "grupo_codigo_propuesto": "2_ANIOS",
-    "intervencion_codigo_propuesto": "POLIO",
-    "dosis_codigo_propuesto": "1RA_IPV",
+    "intervencion_codigo_propuesto": "IPV",
+    "dosis_codigo_propuesto": "1RA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "1ra dosis IPV rezagados 2 años. Pendiente validación IPV/OPV."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "1ra dosis IPV rezagados 2 años. Decisión institucional: IPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "AU",
@@ -425,11 +425,11 @@
     "intervencion_original": "OPV ANTIPOLIO",
     "dosis_original": "2",
     "grupo_codigo_propuesto": "2_ANIOS",
-    "intervencion_codigo_propuesto": "POLIO",
+    "intervencion_codigo_propuesto": "OPV",
     "dosis_codigo_propuesto": "2DA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "2da dosis Polio rezagados 2 años. Pendiente validación IPV/OPV."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "2da dosis Polio oral rezagados 2 años. Decisión institucional: OPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "AV",
@@ -437,11 +437,11 @@
     "intervencion_original": "OPV ANTIPOLIO",
     "dosis_original": "3ra IPV",
     "grupo_codigo_propuesto": "2_ANIOS",
-    "intervencion_codigo_propuesto": "POLIO",
-    "dosis_codigo_propuesto": "3RA_IPV",
+    "intervencion_codigo_propuesto": "IPV",
+    "dosis_codigo_propuesto": "3RA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "3ra dosis IPV rezagados 2 años. Pendiente validación IPV/OPV."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "3ra dosis IPV rezagados 2 años. Decisión institucional: IPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "AW",
@@ -449,11 +449,11 @@
     "intervencion_original": "OPV ANTIPOLIO",
     "dosis_original": "4",
     "grupo_codigo_propuesto": "2_ANIOS",
-    "intervencion_codigo_propuesto": "POLIO",
+    "intervencion_codigo_propuesto": "OPV",
     "dosis_codigo_propuesto": "4TA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "4ta dosis Polio rezagados 2 años. Pendiente validación IPV/OPV."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "4ta dosis Polio oral rezagados 2 años. Decisión institucional: OPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "AX",
@@ -557,11 +557,11 @@
     "intervencion_original": "OPV ANTIPOLIO",
     "dosis_original": "1ra IPV",
     "grupo_codigo_propuesto": "3_ANIOS",
-    "intervencion_codigo_propuesto": "POLIO",
-    "dosis_codigo_propuesto": "1RA_IPV",
+    "intervencion_codigo_propuesto": "IPV",
+    "dosis_codigo_propuesto": "1RA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "1ra dosis IPV rezagados 3 años. Pendiente validación IPV/OPV."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "1ra dosis IPV rezagados 3 años. Decisión institucional: IPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "BG",
@@ -569,11 +569,11 @@
     "intervencion_original": "OPV ANTIPOLIO",
     "dosis_original": "2",
     "grupo_codigo_propuesto": "3_ANIOS",
-    "intervencion_codigo_propuesto": "POLIO",
+    "intervencion_codigo_propuesto": "OPV",
     "dosis_codigo_propuesto": "2DA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "2da dosis Polio rezagados 3 años. Pendiente validación IPV/OPV."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "2da dosis Polio oral rezagados 3 años. Decisión institucional: OPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "BH",
@@ -581,11 +581,11 @@
     "intervencion_original": "OPV ANTIPOLIO",
     "dosis_original": "3ra IPV",
     "grupo_codigo_propuesto": "3_ANIOS",
-    "intervencion_codigo_propuesto": "POLIO",
-    "dosis_codigo_propuesto": "3RA_IPV",
+    "intervencion_codigo_propuesto": "IPV",
+    "dosis_codigo_propuesto": "3RA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "3ra dosis IPV rezagados 3 años. Pendiente validación IPV/OPV."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "3ra dosis IPV rezagados 3 años. Decisión institucional: IPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "BI",
@@ -593,11 +593,11 @@
     "intervencion_original": "OPV ANTIPOLIO",
     "dosis_original": "4",
     "grupo_codigo_propuesto": "3_ANIOS",
-    "intervencion_codigo_propuesto": "POLIO",
+    "intervencion_codigo_propuesto": "OPV",
     "dosis_codigo_propuesto": "4TA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "4ta dosis Polio rezagados 3 años. Pendiente validación IPV/OPV."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "4ta dosis Polio oral rezagados 3 años. Decisión institucional: OPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "BJ",
@@ -609,7 +609,7 @@
     "dosis_codigo_propuesto": "5TA",
     "tipo_propuesto": "VACUNA",
     "estado_normalizacion": "CLARO",
-    "observaciones": "Normalización pv -> PENTA con dosis 5TA (2do refuerzo a los 4 años) formalmente aprobada."
+    "observaciones": "Normalización pv -> PENTA con dosis 5TA (2do refuerzo a 4 años) aprobada."
   },
   {
     "columna_excel": "BK",
@@ -617,11 +617,11 @@
     "intervencion_original": "OPV",
     "dosis_original": "5",
     "grupo_codigo_propuesto": "4_ANIOS",
-    "intervencion_codigo_propuesto": "POLIO",
+    "intervencion_codigo_propuesto": "OPV",
     "dosis_codigo_propuesto": "5TA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "Dosis 5 OPV (2do refuerzo a los 4 años). Pendiente validación IPV/OPV."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "5ta dosis OPV (2do refuerzo a los 4 años). Decisión institucional: OPV normalizada como intervención independiente."
   },
   {
     "columna_excel": "BL",
@@ -669,7 +669,7 @@
     "dosis_codigo_propuesto": "1RA",
     "tipo_propuesto": "VACUNA",
     "estado_normalizacion": "CLARO",
-    "observaciones": "1ra dosis Antitetánica (7 a 49 años)."
+    "observaciones": "1ra dosis Antitetánica (7 a 49 años). Decisión institucional: ANTI_TETANICA independiente de DT."
   },
   {
     "columna_excel": "BP",
@@ -681,7 +681,7 @@
     "dosis_codigo_propuesto": "2DA",
     "tipo_propuesto": "VACUNA",
     "estado_normalizacion": "CLARO",
-    "observaciones": "2da dosis Antitetánica."
+    "observaciones": "2da dosis Antitetánica. Decisión institucional: ANTI_TETANICA independiente de DT."
   },
   {
     "columna_excel": "BQ",
@@ -693,7 +693,7 @@
     "dosis_codigo_propuesto": "3RA",
     "tipo_propuesto": "VACUNA",
     "estado_normalizacion": "CLARO",
-    "observaciones": "3ra dosis Antitetánica."
+    "observaciones": "3ra dosis Antitetánica. Decisión institucional: ANTI_TETANICA independiente de DT."
   },
   {
     "columna_excel": "BR",
@@ -705,7 +705,7 @@
     "dosis_codigo_propuesto": "4TA",
     "tipo_propuesto": "VACUNA",
     "estado_normalizacion": "CLARO",
-    "observaciones": "4ta dosis Antitetánica."
+    "observaciones": "4ta dosis Antitetánica. Decisión institucional: ANTI_TETANICA independiente de DT."
   },
   {
     "columna_excel": "BS",
@@ -717,7 +717,7 @@
     "dosis_codigo_propuesto": "5TA",
     "tipo_propuesto": "VACUNA",
     "estado_normalizacion": "CLARO",
-    "observaciones": "5ta dosis Antitetánica."
+    "observaciones": "5ta dosis Antitetánica. Decisión institucional: ANTI_TETANICA independiente de DT."
   },
   {
     "columna_excel": "BT",
@@ -836,8 +836,8 @@
     "intervencion_codigo_propuesto": "VIT_A",
     "dosis_codigo_propuesto": "200000_UI",
     "tipo_propuesto": "SUPLEMENTO",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "1ra columna física de Vitamina A 200 en PNO. Pendiente definir diferencia funcional con columna CD."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "Vitamina A 200.000 UI en población no objeto. Representa la casilla programática oficial aprobada para carga."
   },
   {
     "columna_excel": "CD",
@@ -848,8 +848,8 @@
     "intervencion_codigo_propuesto": "VIT_A",
     "dosis_codigo_propuesto": "200000_UI",
     "tipo_propuesto": "SUPLEMENTO",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "2da columna física de Vitamina A 200 en PNO. Pendiente definir diferencia funcional con columna CC."
+    "estado_normalizacion": "NO_CARGAR_DUPLICADO",
+    "observaciones": "Duplicación confirmada por el personal institucional. La columna CD es un error humano del Excel y representa la misma casilla programática que CC. No debe generar un segundo EsquemaProgramatico."
   },
   {
     "columna_excel": "CE",
@@ -857,11 +857,11 @@
     "intervencion_original": "PNO DT",
     "dosis_original": "1",
     "grupo_codigo_propuesto": "POBLACION_NO_OBJETO",
-    "intervencion_codigo_propuesto": "PNO_DT",
+    "intervencion_codigo_propuesto": "DT",
     "dosis_codigo_propuesto": "1RA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "1ra dosis PNO DT. Pendiente validar relación conceptual con ANTI TETANICA."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "1ra dosis dT / DT en población no objeto. Decisión institucional: DT normalizada como intervención independiente de Antitetánica."
   },
   {
     "columna_excel": "CF",
@@ -869,11 +869,11 @@
     "intervencion_original": "PNO DT",
     "dosis_original": "2",
     "grupo_codigo_propuesto": "POBLACION_NO_OBJETO",
-    "intervencion_codigo_propuesto": "PNO_DT",
+    "intervencion_codigo_propuesto": "DT",
     "dosis_codigo_propuesto": "2DA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "2da dosis PNO DT. Pendiente validar relación con ANTI TETANICA."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "2da dosis dT / DT en población no objeto. Decisión institucional: DT normalizada como intervención independiente de Antitetánica."
   },
   {
     "columna_excel": "CG",
@@ -884,8 +884,8 @@
     "intervencion_codigo_propuesto": "DT",
     "dosis_codigo_propuesto": "3RA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "3ra dosis PNO DT. Pendiente validar relación con ANTI TETANICA."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "3ra dosis dT / DT en población no objeto. Decisión institucional: DT normalizada como intervención independiente de Antitetánica."
   },
   {
     "columna_excel": "CH",
@@ -896,8 +896,8 @@
     "intervencion_codigo_propuesto": "DT",
     "dosis_codigo_propuesto": "4TA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "4ta dosis PNO DT. Pendiente validar relación con ANTI TETANICA."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "4ta dosis dT / DT en población no objeto. Decisión institucional: DT normalizada como intervención independiente de Antitetánica."
   },
   {
     "columna_excel": "CI",
@@ -908,8 +908,8 @@
     "intervencion_codigo_propuesto": "DT",
     "dosis_codigo_propuesto": "5TA",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "5ta dosis PNO DT. Pendiente validar relación con ANTI TETANICA."
+    "estado_normalizacion": "CLARO",
+    "observaciones": "5ta dosis dT / DT en población no objeto. Decisión institucional: DT normalizada como intervención independiente de Antitetánica."
   },
   {
     "columna_excel": "CJ",
@@ -917,11 +917,11 @@
     "intervencion_original": "COVID19",
     "dosis_original": "unica",
     "grupo_codigo_propuesto": "COVID",
-    "intervencion_codigo_propuesto": "COVID19",
-    "dosis_codigo_propuesto": "UNICA",
+    "intervencion_codigo_propuesto": "",
+    "dosis_codigo_propuesto": "",
     "tipo_propuesto": "VACUNA",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "Vacunación COVID-19. Casilla genérica en Excel; pendiente definir manejo de dosis en futuro registro."
+    "estado_normalizacion": "GRUPO_SIN_ESQUEMA_ESTATICO",
+    "observaciones": "Categoría agregada legacy del Excel. En el nuevo sistema se registrará tipo de vacuna COVID + dosis mediante configuración dinámica en GrupoPoblacional COVID."
   },
   {
     "columna_excel": "CK",
@@ -944,7 +944,7 @@
     "intervencion_codigo_propuesto": "",
     "dosis_codigo_propuesto": "",
     "tipo_propuesto": "OTRO",
-    "estado_normalizacion": "PENDIENTE_VALIDACION",
-    "observaciones": "Columna sin subencabezado de intervención ni dosis. Pendiente definir comportamiento de negocio."
+    "estado_normalizacion": "GRUPO_SIN_ESQUEMA_ESTATICO",
+    "observaciones": "Grupo poblacional sin límites etarios para personas fuera de grupos ordinarios. Intervenciones y dosis aplicables se configuran dinámicamente vía EsquemaProgramatico."
   }
 ]

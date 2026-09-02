@@ -87,7 +87,23 @@ apps/
   3. **Futura Captura Atrasada Controlada:** La arquitectura permite que atenciones pasadas se registren asociándolas a la configuración normativa que correspondía a la fecha real de atención.
 * **Optimización Contra N+1:** Todas las consultas de esquemas incluyen `select_related('grupo_version__grupo_poblacional', 'dosis__intervencion')`.
 
-### 4.4 Auditoría Inmutable de Configuración (`apps.auditoria`)
+### 4.5 Cargador Inicial Idempotente del Catálogo Programático (Fase 03B.2)
+* **Management Command:** `python manage.py cargar_catalogo_programatico` (`apps/vacunacion/management/commands/cargar_catalogo_programatico.py`).
+* **Parámetros Obligatorios:**
+  - `--vigente-desde YYYY-MM-DD`: Fecha de inicio de vigencia definida explícitamente (sin valor por defecto).
+  - `--usuario USERNAME`: Identificador del usuario auditor responsable (requiere permiso `vacunacion.manage_programmatic_configuration` o superusuario).
+* **Parámetros Opcionales:**
+  - `--nombre-version`: Nombre descriptivo de la versión normativa (default: "Configuración programática inicial").
+  - `--dry-run`: Validación y simulación completa del catálogo en memoria con rollback total dentro de `@transaction.atomic`.
+* **Idempotencia Estricta y Detección de Conflictos:**
+  - Si una entidad ya existe con datos idénticos, se contabiliza como existente sin duplicar registros ni auditorías falsas.
+  - Si una entidad existe con datos incompatibles (ej. tipo diferente o rango etario discordante), aborta inmediatamente con `ValidationError` y ejecuta rollback completo.
+* **Trazabilidad y Manejo de Casos Especiales:**
+  - `CD`: Marcada como `NO_CARGAR_DUPLICADO` (error humano del Excel), preservando la correspondencia única de `CC` hacia `VIT_A / 200000_UI`.
+  - `COVID` y `VACUNACION_EXTRAORDINARIA`: Marcadas como `GRUPO_SIN_ESQUEMA_ESTATICO`. Se crean sus grupos poblacionales y versiones iniciales (con rangos etarios `NULL`), reservando la definición de esquemas a la administración dinámica posterior.
+* **Auditoría Inmutable:** Cada entidad creada registra su snapshot correspondiente en `RegistroAuditoriaConfiguracion` vinculada al usuario operador.
+
+### 4.6 Auditoría Inmutable de Configuración (`apps.auditoria`)
 * **Modelo `RegistroAuditoriaConfiguracion`:** Almacena de forma inmutable usuario responsable, timestamp, acción (`CREAR`, `MODIFICAR`, `ACTIVAR`, `DESACTIVAR`, `CERRAR_VIGENCIA`, `CREAR_VERSION`), entidad, ID y snapshots JSON de valores anteriores y nuevos.
 * **Atomicidad con la Transacción:** La auditoría participa en la misma transacción de base de datos; si una operación falla, no se genera ningún registro de auditoría engañoso.
 
