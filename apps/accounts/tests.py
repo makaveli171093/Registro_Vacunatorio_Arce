@@ -282,13 +282,13 @@ class GestionUsuariosInstitucionalTests(TestCase):
         self.assertContains(resp, "Credenciales incorrectas")
 
     def test_administrador_permisos_sin_delete_paciente_ni_delete_atencion(self):
-        """El perfil Administrador cuenta con delete_paciente (eliminación segura sin historial) pero NO delete_atencionvacunacion."""
+        """El perfil Administrador NO cuenta con delete_paciente ni delete_atencionvacunacion."""
         configurar_perfiles_operativos()
         grupo_admin = Group.objects.get(name='Administrador')
 
         codenames = set(grupo_admin.permissions.values_list('codename', flat=True))
 
-        self.assertIn('delete_paciente', codenames)
+        self.assertNotIn('delete_paciente', codenames)
         self.assertNotIn('delete_atencionvacunacion', codenames)
         self.assertIn('delete_aplicacionintervencion', codenames)
         self.assertIn('change_aplicacionintervencion', codenames)

@@ -8,7 +8,6 @@ PERMISOS_POR_PERFIL = {
         'pacientes.view_paciente',
         'pacientes.add_paciente',
         'pacientes.change_paciente',
-        'pacientes.delete_paciente',
         # Vacunación - Atención y Aplicaciones
         'vacunacion.view_atencionvacunacion',
         'vacunacion.add_atencionvacunacion',

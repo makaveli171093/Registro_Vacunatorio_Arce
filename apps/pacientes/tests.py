@@ -636,7 +636,7 @@ class GestionPacientesYTarjetasTests(TestCase):
         self.assertEqual(paciente.reactivado_por, self.admin_user)
 
     def test_eliminar_paciente_view(self):
-        """La vista de eliminación permanente borra pacientes sin historial y rechaza con historial."""
+        """La vista de eliminación permanente rechaza al perfil Administrador (sin delete_paciente) y permite a superusuario."""
         p_sin = crear_paciente(
             nombres="Borrable",
             primer_apellido="Temporal",
@@ -644,7 +644,19 @@ class GestionPacientesYTarjetasTests(TestCase):
             sexo=SexoChoices.MASCULINO,
             usuario=self.admin_user
         )
+        # El rol Administrador no cuenta con delete_paciente -> 403 Forbidden
         self.client.force_login(self.admin_user)
+        resp_admin = self.client.post(reverse('pacientes:eliminar', args=[p_sin.pk]))
+        self.assertEqual(resp_admin.status_code, 403)
+        self.assertTrue(Paciente.objects.filter(pk=p_sin.pk).exists())
+
+        # Un superusuario sí puede ejecutar la eliminación de un paciente sin historial
+        superuser = User.objects.create_superuser(
+            username='superuser_test',
+            password='Password123!',
+            email='super@test.com'
+        )
+        self.client.force_login(superuser)
         resp_del = self.client.post(reverse('pacientes:eliminar', args=[p_sin.pk]))
         self.assertEqual(resp_del.status_code, 302)
         self.assertFalse(Paciente.objects.filter(pk=p_sin.pk).exists())
