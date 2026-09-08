@@ -1,27 +1,27 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Registro Diario de Vacunación | Sistema PAI{% endblock %}
+{% block title %}Registro Diario de Vacunación — Registro de Vacunación Arce{% endblock %}
 
 {% block content %}
-<div class="container-fluid py-3">
+<div class="container-fluid px-0">
 
     <!-- ENCABEZADO INSTITUCIONAL Y SELECTOR DE FECHA -->
-    <div class="card shadow-sm border-0 mb-3">
-        <div class="card-body py-3 px-4">
-            <div class="row align-items-center">
+    <div class="card card-institutional mb-3">
+        <div class="card-body py-3 px-3 px-md-4">
+            <div class="row align-items-center g-2">
                 <div class="col-md-7">
-                    <h4 class="mb-1 fw-bold text-primary">
-                        <i class="bi bi-journal-medical me-2"></i>Registro Diario de Vacunación
+                    <h4 class="mb-1 fw-bold text-dark d-flex align-items-center gap-2">
+                        <i class="bi bi-journal-medical text-primary"></i>Registro Diario de Vacunación
                     </h4>
                     <p class="text-muted small mb-0">
-                        Atención y registro rápido de vacunación ambulatoria e intervenciones de salud.
+                        Atención y registro rápido de vacunación ambulatoria e intervenciones del PAI.
                     </p>
                 </div>
                 <div class="col-md-5 mt-2 mt-md-0">
                     <div class="d-flex align-items-center justify-content-md-end gap-2">
-                        <label for="fecha_atencion" class="form-label mb-0 fw-semibold text-secondary small text-nowrap">
-                            <i class="bi bi-calendar-event me-1"></i>Fecha de Atención:
+                        <label for="fecha_atencion" class="form-label mb-0 text-uppercase-label text-nowrap">
+                            <i class="bi bi-calendar-event text-primary me-1"></i>Fecha de Atención:
                         </label>
                         <input type="date"
                                id="fecha_atencion"
@@ -48,16 +48,18 @@
 
         <!-- PANEL IZQUIERDO: BÚSQUEDA Y GESTIÓN DE PACIENTES -->
         <div class="col-lg-4 col-xl-4">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-                    <h6 class="mb-0 fw-bold text-secondary">
-                        <i class="bi bi-person-search me-1"></i>Paciente
-                    </h6>
+            <div class="card card-institutional h-100">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span class="fw-bold text-dark">
+                        <i class="bi bi-person-search text-primary me-1"></i>Paciente
+                    </span>
                     {% if can_add_paciente %}
                     <button type="button"
                             class="btn btn-outline-primary btn-sm rounded-pill"
                             data-bs-toggle="modal"
-                            data-bs-target="#modalNuevoPaciente">
+                            data-bs-target="#modalNuevoPaciente"
+                            hx-get="{% url 'vacunacion:registro_crear_paciente' %}"
+                            hx-target="#modal-nuevo-paciente-body">
                         <i class="bi bi-person-plus-fill me-1"></i>Nuevo Paciente
                     </button>
                     {% endif %}
@@ -82,17 +84,17 @@
     </div>
 
     <!-- SECCIÓN INFERIOR: REGISTRO DE ATENCIONES DEL DÍA -->
-    <div class="card shadow-sm border-0 mt-4">
-        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+    <div class="card card-institutional mt-4">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
-                <h6 class="mb-0 fw-bold text-dark">
+                <span class="fw-bold text-dark">
                     <i class="bi bi-list-check me-2 text-primary"></i>Registro del Día
-                    <span class="badge bg-light text-primary border ms-2" id="badge-fecha-atencion">
+                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle ms-2" id="badge-fecha-atencion">
                         {{ fecha_atencion|date:'d/m/Y' }}
                     </span>
-                </h6>
+                </span>
             </div>
-            <button class="btn btn-sm btn-light border"
+            <button class="btn btn-sm btn-outline-secondary rounded-pill"
                     hx-get="{% url 'vacunacion:registro_atenciones_dia' %}"
                     hx-include="#fecha_atencion"
                     hx-target="#contenedor-tabla-registro-dia"
@@ -113,7 +115,7 @@
 <!-- MODAL NUEVO PACIENTE -->
 <div class="modal fade" id="modalNuevoPaciente" tabindex="-1" aria-labelledby="modalNuevoPacienteLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
+        <div class="modal-content">
             <div class="modal-header bg-primary text-white">
                 <h5 class="modal-title fw-bold" id="modalNuevoPacienteLabel">
                     <i class="bi bi-person-plus-fill me-2"></i>Registrar Nuevo Paciente
@@ -130,7 +132,25 @@
 <!-- MODAL DETALLE DE ATENCIÓN -->
 <div class="modal fade" id="modalDetalleAtencion" tabindex="-1" aria-labelledby="modalDetalleAtencionLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content border-0 shadow" id="modal-detalle-atencion-content">
+        <div class="modal-content" id="modal-detalle-atencion-content">
+            <!-- Cargado dinámicamente vía HTMX -->
+        </div>
+    </div>
+</div>
+
+<!-- MODAL EDITAR APLICACIÓN -->
+<div class="modal fade" id="modalEditarAplicacion" tabindex="-1" aria-labelledby="modalEditarAplicacionLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" id="modal-editar-aplicacion-content">
+            <!-- Cargado dinámicamente vía HTMX -->
+        </div>
+    </div>
+</div>
+
+<!-- MODAL QUITAR APLICACIÓN -->
+<div class="modal fade" id="modalQuitarAplicacion" tabindex="-1" aria-labelledby="modalQuitarAplicacionLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" id="modal-quitar-aplicacion-content">
             <!-- Cargado dinámicamente vía HTMX -->
         </div>
     </div>
@@ -140,6 +160,15 @@
     function actualizarFechaGlobal(nuevaFecha) {
         document.getElementById('badge-fecha-atencion').innerText = nuevaFecha.split('-').reverse().join('/');
         htmx.trigger('#contenedor-tabla-registro-dia', 'atencionGuardada');
+    }
+
+    function enfocarPrimeraIntervencion() {
+        setTimeout(function() {
+            var primerCheckbox = document.querySelector('#panel-trabajo .checkbox-esquema:not(:disabled)');
+            if (primerCheckbox) {
+                primerCheckbox.focus();
+            }
+        }, 120);
     }
 
     function seleccionarPaciente(id) {
@@ -163,9 +192,13 @@
             target: '#panel-trabajo',
             swap: 'innerHTML'
         });
+        var inputBusqueda = document.getElementById('input-busqueda-paciente');
+        if (inputBusqueda) {
+            setTimeout(function() { inputBusqueda.focus(); }, 120);
+        }
     }
 
-    // Escucha de creación exitosa de paciente para cerrar el modal
+    // Escucha de creación exitosa de paciente para cerrar el modal y enfocar intervención
     document.body.addEventListener('pacienteCreado', function(evt) {
         var modalEl = document.getElementById('modalNuevoPaciente');
         var modalInstance = bootstrap.Modal.getInstance(modalEl);
@@ -174,6 +207,67 @@
         }
         if (evt.detail && evt.detail.paciente_id) {
             document.getElementById('hidden-paciente-id').value = evt.detail.paciente_id;
+        }
+        htmx.ajax('GET', '{% url "vacunacion:registro_crear_paciente" %}', {
+            target: '#modal-nuevo-paciente-body',
+            swap: 'innerHTML'
+        });
+        enfocarPrimeraIntervencion();
+    });
+
+    // Escucha de edición exitosa de aplicación para cerrar modal y refrescar panel del paciente
+    document.body.addEventListener('aplicacionEditada', function(evt) {
+        var modalEl = document.getElementById('modalEditarAplicacion');
+        var modalInstance = bootstrap.Modal.getInstance(modalEl);
+        if (modalInstance) {
+            modalInstance.hide();
+        }
+        // Si el paciente de la aplicación editada está activo en pantalla, refrescar su panel
+        var hiddenId = document.getElementById('hidden-paciente-id');
+        if (hiddenId && evt.detail && evt.detail.paciente_id && String(hiddenId.value) === String(evt.detail.paciente_id)) {
+            var fecha = document.getElementById('fecha_atencion').value;
+            htmx.ajax('GET', '{% url "vacunacion:registro_paciente_panel" %}?paciente_id=' + hiddenId.value + '&fecha_atencion=' + fecha, {
+                target: '#panel-trabajo',
+                swap: 'innerHTML'
+            });
+        }
+    });
+
+    // Escucha de eliminación exitosa de aplicación para cerrar modal y refrescar panel/detalle
+    document.body.addEventListener('aplicacionQuitada', function(evt) {
+        var modalQuitarEl = document.getElementById('modalQuitarAplicacion');
+        var modalQuitarInstance = bootstrap.Modal.getInstance(modalQuitarEl);
+        if (modalQuitarInstance) {
+            modalQuitarInstance.hide();
+        }
+
+        // Si la atención completa fue eliminada por no quedar aplicaciones, cerrar el modal de detalle
+        if (evt.detail && evt.detail.atencion_eliminada) {
+            var modalDetalleEl = document.getElementById('modalDetalleAtencion');
+            var modalDetalleInstance = bootstrap.Modal.getInstance(modalDetalleEl);
+            if (modalDetalleInstance) {
+                modalDetalleInstance.hide();
+            }
+        }
+
+        // Si el paciente de la aplicación quitada está activo en pantalla, refrescar su panel para liberar la dosis
+        var hiddenId = document.getElementById('hidden-paciente-id');
+        if (hiddenId && evt.detail && evt.detail.paciente_id && String(hiddenId.value) === String(evt.detail.paciente_id)) {
+            var fecha = document.getElementById('fecha_atencion').value;
+            htmx.ajax('GET', '{% url "vacunacion:registro_paciente_panel" %}?paciente_id=' + hiddenId.value + '&fecha_atencion=' + fecha, {
+                target: '#panel-trabajo',
+                swap: 'innerHTML'
+            });
+        }
+    });
+
+    // Autofoco al cargar el panel de trabajo con paciente seleccionado
+    document.body.addEventListener('htmx:afterSwap', function(evt) {
+        if (evt.detail.target && evt.detail.target.id === 'panel-trabajo') {
+            var hiddenId = document.getElementById('hidden-paciente-id');
+            if (hiddenId && hiddenId.value) {
+                enfocarPrimeraIntervencion();
+            }
         }
     });
 
@@ -207,7 +301,7 @@
     });
 
     function actualizarContadorSeleccionadas() {
-        var seleccionadas = document.querySelectorAll('.checkbox-esquema:checked').length;
+        var seleccionadas = document.querySelectorAll('.checkbox-esquema:checked:not([data-ya-registrada])').length;
         var btnGuardar = document.getElementById('btn-guardar-atencion');
         var badgeContador = document.getElementById('badge-contador-seleccionadas');
         

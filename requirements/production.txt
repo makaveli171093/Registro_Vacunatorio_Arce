@@ -1,5 +1,5 @@
 # Dependencias para entorno de producción
 -r base.txt
 
+waitress>=3.0.2
 gunicorn>=23.0.0
-whitenoise>=6.8.2

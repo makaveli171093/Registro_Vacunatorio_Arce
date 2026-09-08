@@ -3,81 +3,77 @@
 {% block title %}{% if object %}Editar Grupo Poblacional{% else %}Nuevo Grupo Poblacional{% endif %} — Configuración PAI{% endblock %}
 
 {% block content %}
-<div class="container-fluid py-3">
-    <div class="row justify-content-center">
-        <div class="col-lg-7">
-            <nav aria-label="breadcrumb">
-                <ol class="breadcrumb mb-2 small">
-                    <li class="breadcrumb-item"><a href="{% url 'vacunacion:configuracion_dashboard' %}">Configuración PAI</a></li>
-                    <li class="breadcrumb-item"><a href="{% url 'vacunacion:configuracion_grupos' %}">Grupos Poblacionales</a></li>
-                    <li class="breadcrumb-item active">{% if object %}Editar Grupo{% else %}Nuevo Grupo{% endif %}</li>
-                </ol>
-            </nav>
+<div class="container py-3" style="max-width: 760px;">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-2 small">
+            <li class="breadcrumb-item"><a href="{% url 'vacunacion:configuracion_dashboard' %}" class="text-primary text-decoration-none">Configuración PAI</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'vacunacion:configuracion_grupos' %}" class="text-primary text-decoration-none">Grupos Poblacionales</a></li>
+            <li class="breadcrumb-item active">{% if object %}Editar Grupo{% else %}Nuevo Grupo{% endif %}</li>
+        </ol>
+    </nav>
 
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-white py-3">
-                    <h4 class="card-title mb-0 fw-bold text-primary">
-                        <i class="bi bi-people me-2"></i>{% if object %}Editar Identidad de Grupo{% else %}Nuevo Grupo Poblacional{% endif %}
-                    </h4>
-                </div>
-                <div class="card-body p-4">
-                    <div class="alert alert-info py-2 small mb-4">
-                        <i class="bi bi-info-circle me-1"></i><strong>Nota de Dominio:</strong> El código técnico es la identidad pública permanente del grupo. Los rangos de edad se administran por versiones normativas.
-                    </div>
-
-                    <form method="post" novalidate>
-                        {% csrf_token %}
-
-                        {% if form.non_field_errors %}
-                        <div class="alert alert-danger">
-                            {{ form.non_field_errors }}
-                        </div>
-                        {% endif %}
-
-                        <div class="mb-3">
-                            <label for="{{ form.codigo.id_for_label }}" class="form-label fw-semibold">Código Técnico *</label>
-                            {{ form.codigo }}
-                            {% if form.codigo.errors %}<div class="text-danger small mt-1">{{ form.codigo.errors }}</div>{% endif %}
-                            <small class="text-muted">Identificador único en mayúsculas (ej. <code>MENOR_1</code>, <code>TRAB_SALUD</code>).</small>
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="{{ form.nombre.id_for_label }}" class="form-label fw-semibold">Nombre Descriptivo *</label>
-                            {{ form.nombre }}
-                            {% if form.nombre.errors %}<div class="text-danger small mt-1">{{ form.nombre.errors }}</div>{% endif %}
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="{{ form.descripcion.id_for_label }}" class="form-label fw-semibold">Descripción / Observaciones</label>
-                            {{ form.descripcion }}
-                            {% if form.descripcion.errors %}<div class="text-danger small mt-1">{{ form.descripcion.errors }}</div>{% endif %}
-                        </div>
-
-                        <div class="row g-3 mb-4">
-                            <div class="col-md-6">
-                                <label for="{{ form.orden.id_for_label }}" class="form-label fw-semibold">Orden de Visualización</label>
-                                {{ form.orden }}
-                                {% if form.orden.errors %}<div class="text-danger small mt-1">{{ form.orden.errors }}</div>{% endif %}
-                            </div>
-                            <div class="col-md-6 d-flex align-items-center mt-4 pt-2">
-                                <div class="form-check form-switch">
-                                    {{ form.activo }}
-                                    <label class="form-check-label fw-semibold" for="{{ form.activo.id_for_label }}">Grupo Habilitado / Activo</label>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="d-flex justify-content-between pt-3 border-top">
-                            <a href="{% url 'vacunacion:configuracion_grupos' %}" class="btn btn-outline-secondary">
-                                <i class="bi bi-x-lg me-1"></i>Cancelar
-                            </a>
-                            <button type="submit" class="btn btn-primary px-4">
-                                <i class="bi bi-save me-1"></i>Guardar Grupo
-                            </button>
-                        </div>
-                    </form>
-                </div>
+    <div class="card card-institutional">
+        <div class="card-header">
+            <h4 class="card-title mb-0 fw-bold text-dark">
+                <i class="bi bi-people text-primary me-2"></i>{% if object %}Editar Identidad de Grupo{% else %}Nuevo Grupo Poblacional{% endif %}
+            </h4>
+        </div>
+        <div class="card-body p-4">
+            <div class="alert alert-info py-2 small mb-4">
+                <i class="bi bi-info-circle me-1"></i><strong>Nota de Dominio:</strong> El código técnico es la identidad pública permanente del grupo. Los rangos de edad se administran por versiones normativas.
             </div>
+
+            <form method="post" novalidate>
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger">
+                    {{ form.non_field_errors }}
+                </div>
+                {% endif %}
+
+                <div class="mb-3">
+                    <label for="{{ form.codigo.id_for_label }}" class="form-label text-uppercase-label">Código Técnico <span class="text-danger">*</span></label>
+                    {{ form.codigo }}
+                    {% if form.codigo.errors %}<div class="text-danger small mt-1">{{ form.codigo.errors }}</div>{% endif %}
+                    <small class="text-muted">Identificador único en mayúsculas (ej. <code>MENOR_1</code>, <code>TRAB_SALUD</code>).</small>
+                </div>
+
+                <div class="mb-3">
+                    <label for="{{ form.nombre.id_for_label }}" class="form-label text-uppercase-label">Nombre Descriptivo <span class="text-danger">*</span></label>
+                    {{ form.nombre }}
+                    {% if form.nombre.errors %}<div class="text-danger small mt-1">{{ form.nombre.errors }}</div>{% endif %}
+                </div>
+
+                <div class="mb-3">
+                    <label for="{{ form.descripcion.id_for_label }}" class="form-label text-uppercase-label">Descripción / Observaciones</label>
+                    {{ form.descripcion }}
+                    {% if form.descripcion.errors %}<div class="text-danger small mt-1">{{ form.descripcion.errors }}</div>{% endif %}
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label for="{{ form.orden.id_for_label }}" class="form-label text-uppercase-label">Orden de Visualización</label>
+                        {{ form.orden }}
+                        {% if form.orden.errors %}<div class="text-danger small mt-1">{{ form.orden.errors }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-6 d-flex align-items-center mt-4 pt-2">
+                        <div class="form-check form-switch">
+                            {{ form.activo }}
+                            <label class="form-check-label fw-semibold text-dark" for="{{ form.activo.id_for_label }}">Grupo Habilitado / Activo</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between pt-3 border-top">
+                    <a href="{% url 'vacunacion:configuracion_grupos' %}" class="btn btn-outline-secondary px-4 rounded-pill">
+                        Cancelar
+                    </a>
+                    <button type="submit" class="btn btn-primary px-4 fw-bold rounded-pill shadow-sm">
+                        <i class="bi bi-check-circle-fill me-1"></i>Guardar Grupo
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

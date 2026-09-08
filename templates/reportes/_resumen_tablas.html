@@ -1,0 +1,117 @@
+<div class="row g-3 mb-4">
+    <!-- TABLA 1: RESUMEN POR INTERVENCIÓN -->
+    <div class="col-lg-4 col-md-6">
+        <div class="card card-institutional h-100 overflow-hidden">
+            <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                <span class="small fw-bold text-uppercase tracking-wider text-muted">
+                    <i class="bi bi-shield-shaded me-1 text-primary"></i>Resumen por Intervención
+                </span>
+                <span class="badge badge-soft-primary">{{ data_reporte.resumen_intervenciones|length }} vacunas</span>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive" style="max-height: 280px;">
+                    <table class="table table-institutional table-hover table-sm align-middle mb-0 small">
+                        <thead class="sticky-top">
+                            <tr>
+                                <th scope="col" class="ps-3">Intervención</th>
+                                <th scope="col" class="text-end pe-3">Dosis</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in data_reporte.resumen_intervenciones %}
+                            <tr>
+                                <td class="ps-3 fw-semibold text-dark">
+                                    {{ item.dosis__intervencion__nombre }}
+                                    <span class="badge badge-soft-primary ms-1">{{ item.dosis__intervencion__codigo }}</span>
+                                </td>
+                                <td class="text-end pe-3 fw-bold text-primary">{{ item.cantidad }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="2" class="text-center text-muted py-3">Sin registros</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TABLA 2: RESUMEN POR DOSIS -->
+    <div class="col-lg-4 col-md-6">
+        <div class="card card-institutional h-100 overflow-hidden">
+            <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                <span class="small fw-bold text-uppercase tracking-wider text-muted">
+                    <i class="bi bi-capsule me-1 text-info"></i>Resumen por Dosis
+                </span>
+                <span class="badge badge-soft-info">{{ data_reporte.resumen_dosis|length }} dosis</span>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive" style="max-height: 280px;">
+                    <table class="table table-institutional table-hover table-sm align-middle mb-0 small">
+                        <thead class="sticky-top">
+                            <tr>
+                                <th scope="col" class="ps-3">Intervención / Dosis</th>
+                                <th scope="col" class="text-end pe-3">Cantidad</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in data_reporte.resumen_dosis %}
+                            <tr>
+                                <td class="ps-3">
+                                    <strong class="text-dark">{{ item.dosis__intervencion__nombre }}</strong>
+                                    <div class="text-muted" style="font-size: 0.75rem;">{{ item.dosis__nombre }} ({{ item.dosis__codigo }})</div>
+                                </td>
+                                <td class="text-end pe-3 fw-bold text-info">{{ item.cantidad }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="2" class="text-center text-muted py-3">Sin registros</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TABLA 3: RESUMEN POR GRUPO POBLACIONAL -->
+    <div class="col-lg-4 col-md-12">
+        <div class="card card-institutional h-100 overflow-hidden">
+            <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                <span class="small fw-bold text-uppercase tracking-wider text-muted">
+                    <i class="bi bi-people-fill me-1 text-success"></i>Resumen por Grupo
+                </span>
+                <span class="badge badge-soft-success">{{ data_reporte.resumen_grupos|length }} grupos</span>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive" style="max-height: 280px;">
+                    <table class="table table-institutional table-hover table-sm align-middle mb-0 small">
+                        <thead class="sticky-top">
+                            <tr>
+                                <th scope="col" class="ps-3">Grupo Normativo</th>
+                                <th scope="col" class="text-end pe-3">Dosis</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in data_reporte.resumen_grupos %}
+                            <tr>
+                                <td class="ps-3 fw-semibold text-dark">
+                                    {{ item.esquema_programatico__grupo_version__grupo_poblacional__nombre }}
+                                </td>
+                                <td class="text-end pe-3 fw-bold text-success">{{ item.cantidad }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="2" class="text-center text-muted py-3">Sin registros</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

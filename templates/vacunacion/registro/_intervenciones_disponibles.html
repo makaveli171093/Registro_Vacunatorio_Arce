@@ -1,5 +1,5 @@
 {% if not tiene_configuracion %}
-<div class="alert alert-warning border-0 shadow-sm d-flex align-items-center p-3 my-3">
+<div class="alert alert-warning d-flex align-items-center p-3 my-3" role="alert">
     <i class="bi bi-calendar-x fs-3 me-3 text-warning"></i>
     <div>
         <h6 class="fw-bold mb-1">No existe configuración programática operativa para esta fecha</h6>
@@ -15,18 +15,19 @@
 <form hx-post="{% url 'vacunacion:registro_guardar_atencion' %}"
       hx-target="#panel-trabajo"
       hx-indicator="#guardar-spinner"
+      hx-disabled-elt="#btn-guardar-atencion"
       id="form-guardar-atencion"
       class="mt-2">
     {% csrf_token %}
     <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
     <input type="hidden" name="fecha_atencion" value="{{ fecha_atencion|date:'Y-m-d' }}">
 
-    <div class="card border-0 shadow-sm">
-        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-            <h6 class="mb-0 fw-bold text-dark">
+    <div class="card card-institutional">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="fw-bold text-dark">
                 <i class="bi bi-shield-plus me-2 text-primary"></i>Intervenciones y Esquemas Disponibles
-            </h6>
-            <span class="badge bg-primary bg-opacity-10 text-primary">
+            </span>
+            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">
                 {{ edad_paciente.total_meses }} meses
             </span>
         </div>
@@ -39,13 +40,13 @@
                     <div class="d-flex align-items-center gap-2 mb-2 pb-1 border-bottom">
                         <span class="badge bg-primary rounded-pill">{{ forloop.counter }}</span>
                         <h6 class="fw-bold mb-0 text-dark">{{ g_data.grupo.nombre }}</h6>
-                        <span class="badge bg-light text-muted border small">{{ g_data.version.nombre_version }}</span>
+                        <span class="badge bg-white text-muted border small">{{ g_data.version.nombre_version }}</span>
                     </div>
 
-                    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-2">
+                    <div class="row row-cols-1 row-cols-md-2 row-cols-xxl-3 g-2">
                         {% for item in g_data.esquemas %}
                         <div class="col">
-                            <div class="card h-100 border p-2 rounded-3 {% if item.ya_registrada %}bg-success bg-opacity-10 border-success{% else %}bg-white{% endif %}">
+                            <div class="dose-card-item h-100 {% if item.ya_registrada %}registered{% endif %}">
                                 <div class="form-check d-flex align-items-start gap-2 mb-0">
                                     <input class="form-check-input checkbox-esquema mt-1"
                                            type="checkbox"
@@ -59,19 +60,21 @@
                                                data-ya-registrada="true"
                                            {% endif %}>
                                     <label class="form-check-label w-100" for="esq_{{ item.esquema.id }}">
-                                        <div class="d-flex justify-content-between align-items-center">
-                                            <span class="fw-bold text-dark">
-                                                {{ item.intervencion.nombre_corto|default:item.intervencion.nombre }}
+                                        <div class="d-flex justify-content-between align-items-start gap-1">
+                                            <span class="fw-bold text-dark lh-sm">
+                                                {{ item.intervencion.nombre }}
                                             </span>
                                             {% if item.ya_registrada %}
-                                                <span class="badge bg-success small"><i class="bi bi-check2"></i> Registrada</span>
+                                                <span class="badge bg-success small text-nowrap"><i class="bi bi-check2"></i> Registrada</span>
                                             {% else %}
-                                                <span class="badge bg-light text-primary border small">{{ item.dosis.codigo }}</span>
+                                                <span class="badge bg-white text-primary border border-primary-subtle small text-nowrap">{{ item.dosis.codigo }}</span>
                                             {% endif %}
                                         </div>
-                                        <div class="small text-muted">{{ item.dosis.nombre }}</div>
-                                        <div class="msg-dosis-duplicada text-warning small d-none mt-1">
-                                            <i class="bi bi-exclamation-circle me-1"></i>Seleccionada bajo otro grupo
+                                        <div class="small text-muted mt-1">{{ item.dosis.nombre }}</div>
+                                        <div class="msg-dosis-duplicada d-none mt-2">
+                                            <span class="badge bg-warning-subtle text-dark border border-warning-subtle small text-wrap text-start">
+                                                <i class="bi bi-exclamation-circle me-1"></i>Seleccionada bajo otro grupo
+                                            </span>
                                         </div>
                                     </label>
                                 </div>
@@ -82,16 +85,18 @@
                 </div>
                 {% endfor %}
             {% else %}
-                <div class="alert alert-light border text-center py-3 my-2">
-                    <i class="bi bi-info-circle text-muted fs-4 d-block mb-1"></i>
-                    <span class="small text-muted">
+                <div class="empty-state-container py-4 my-2">
+                    <div class="empty-state-icon">
+                        <i class="bi bi-info-circle"></i>
+                    </div>
+                    <span class="small text-muted d-block">
                         No hay esquemas etarios regulares configurados para la edad exacta del paciente (<strong>{{ edad_paciente }}</strong>).
                         Puede revisar los grupos especiales abajo.
                     </span>
                 </div>
             {% endif %}
 
-            <!-- 2. SECCIÓN COLAPSABLE: GRUPOS ESPECIALES Y ADICIONALES (SIN RANGO ETARIO) -->
+            <!-- 2. SECCIÓN COLAPSABLE: GRUPOS ESPECIALES Y ADICIONALES -->
             <div class="mt-4 pt-3 border-top">
                 <a class="btn btn-sm btn-outline-secondary w-100 text-start d-flex justify-content-between align-items-center py-2"
                    data-bs-toggle="collapse"
@@ -102,7 +107,7 @@
                     <span>
                         <i class="bi bi-collection me-2 text-primary"></i>
                         <strong>Grupos Especiales y Vacunación Adicional</strong>
-                        <span class="text-muted small ms-1">(Población no objeto, campañas, trabajadores de salud)</span>
+                        <span class="text-muted small ms-1">(Campañas, grupos de riesgo, no objeto)</span>
                     </span>
                     <i class="bi bi-chevron-down"></i>
                 </a>
@@ -110,7 +115,7 @@
                 <div class="collapse mt-3" id="seccionGruposEspeciales">
                     {% if grupos_especiales %}
                         {% for g_data in grupos_especiales %}
-                        <div class="card border p-3 mb-3 bg-light">
+                        <div class="card card-institutional p-3 mb-3 bg-light">
                             <div class="d-flex justify-content-between align-items-center mb-2 pb-1 border-bottom">
                                 <h6 class="fw-bold mb-0 text-dark">
                                     <i class="bi bi-tag me-1 text-secondary"></i>{{ g_data.grupo.nombre }}
@@ -119,10 +124,10 @@
                             </div>
 
                             {% if g_data.esquemas %}
-                            <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-2">
+                            <div class="row row-cols-1 row-cols-md-2 row-cols-xxl-3 g-2">
                                 {% for item in g_data.esquemas %}
                                 <div class="col">
-                                    <div class="card h-100 border p-2 rounded-3 {% if item.ya_registrada %}bg-success bg-opacity-10 border-success{% else %}bg-white{% endif %}">
+                                    <div class="dose-card-item h-100 {% if item.ya_registrada %}registered{% endif %}">
                                         <div class="form-check d-flex align-items-start gap-2 mb-0">
                                             <input class="form-check-input checkbox-esquema mt-1"
                                                    type="checkbox"
@@ -136,19 +141,21 @@
                                                        data-ya-registrada="true"
                                                    {% endif %}>
                                             <label class="form-check-label w-100" for="esq_{{ item.esquema.id }}">
-                                                <div class="d-flex justify-content-between align-items-center">
-                                                    <span class="fw-bold text-dark">
-                                                        {{ item.intervencion.nombre_corto|default:item.intervencion.nombre }}
+                                                <div class="d-flex justify-content-between align-items-start gap-1">
+                                                    <span class="fw-bold text-dark lh-sm">
+                                                        {{ item.intervencion.nombre }}
                                                     </span>
                                                     {% if item.ya_registrada %}
-                                                        <span class="badge bg-success small"><i class="bi bi-check2"></i> Registrada</span>
+                                                        <span class="badge bg-success small text-nowrap"><i class="bi bi-check2"></i> Registrada</span>
                                                     {% else %}
-                                                        <span class="badge bg-light text-primary border small">{{ item.dosis.codigo }}</span>
+                                                        <span class="badge bg-white text-primary border border-primary-subtle small text-nowrap">{{ item.dosis.codigo }}</span>
                                                     {% endif %}
                                                 </div>
-                                                <div class="small text-muted">{{ item.dosis.nombre }}</div>
-                                                <div class="msg-dosis-duplicada text-warning small d-none mt-1">
-                                                    <i class="bi bi-exclamation-circle me-1"></i>Seleccionada bajo otro grupo
+                                                <div class="small text-muted mt-1">{{ item.dosis.nombre }}</div>
+                                                <div class="msg-dosis-duplicada d-none mt-2">
+                                                    <span class="badge bg-warning-subtle text-dark border border-warning-subtle small text-wrap text-start">
+                                                        <i class="bi bi-exclamation-circle me-1"></i>Seleccionada bajo otro grupo
+                                                    </span>
                                                 </div>
                                             </label>
                                         </div>
@@ -172,19 +179,19 @@
             <!-- 3. OBSERVACIONES Y GUARDADO -->
             <div class="mt-4 pt-3 border-top">
                 <div class="mb-3">
-                    <label for="input-observaciones" class="form-label small fw-semibold text-muted">
+                    <label for="input-observaciones" class="form-label text-uppercase-label">
                         Observaciones de la atención (opcional):
                     </label>
                     <textarea name="observaciones"
                               id="input-observaciones"
                               class="form-control form-control-sm"
                               rows="2"
-                              placeholder="Ej. Reacción previa, indicaciones médicas, lote especial, etc."></textarea>
+                              placeholder="Ej. Reacción previa, lote especial, indicaciones médicas..."></textarea>
                 </div>
 
-                <div class="d-flex justify-content-between align-items-center">
+                <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
                     <div class="small text-muted">
-                        Seleccione las intervenciones administradas durante esta atención médica.
+                        Seleccione las intervenciones administradas durante esta atención.
                     </div>
                     <div class="d-flex align-items-center gap-2">
                         <div id="guardar-spinner" class="spinner-border spinner-border-sm text-primary htmx-indicator" role="status">
@@ -194,8 +201,8 @@
                                 id="btn-guardar-atencion"
                                 class="btn btn-primary px-4 fw-bold rounded-pill shadow-sm"
                                 disabled>
-                            <i class="bi bi-check-circle-fill me-2"></i>Guardar Atención
-                            (<span id="badge-contador-seleccionadas">0</span> seleccionadas)
+                            <i class="bi bi-check-circle-fill me-1"></i>Guardar Atención
+                            (<span id="badge-contador-seleccionadas">0</span>)
                         </button>
                     </div>
                 </div>

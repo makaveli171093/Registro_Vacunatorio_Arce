@@ -1,0 +1,22 @@
+{% if pacientes %}
+<div class="list-group shadow-md border rounded-3 position-absolute start-0 end-0 mt-1 overflow-hidden" style="z-index: 1050; border-radius: var(--radius-control);">
+    {% for p in pacientes %}
+    <button type="button"
+            class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-3 border-bottom"
+            onclick="seleccionarPacienteFiltro({{ p.id }}, '{{ p.nombre_completo|escapejs }}')">
+        <div>
+            <div class="fw-bold text-dark small">{{ p.nombre_completo }}</div>
+            <div class="text-muted" style="font-size: 0.75rem;">
+                {% if p.ci %}<span class="badge badge-soft-primary me-1">CI: {{ p.ci }}</span>{% else %}<span class="badge badge-soft-warning me-1">Sin CI</span>{% endif %}
+                <span>Nac: {{ p.fecha_nacimiento|date:'d/m/Y' }}</span> · <span>{{ p.get_sexo_display }}</span>
+            </div>
+        </div>
+        <span class="badge badge-soft-primary">Seleccionar</span>
+    </button>
+    {% endfor %}
+</div>
+{% elif query and query|length >= 2 %}
+<div class="card bg-white border shadow-sm p-3 text-center text-muted small position-absolute start-0 end-0 mt-1" style="z-index: 1050; border-radius: var(--radius-control);">
+    <span><i class="bi bi-search me-1 text-muted"></i> No se encontraron pacientes para "<strong>{{ query }}</strong>".</span>
+</div>
+{% endif %}

@@ -1,0 +1,55 @@
+{% if historial_data.atenciones_page.has_other_pages %}
+<nav aria-label="Navegación del historial" class="mt-4 d-flex justify-content-center">
+    <ul class="pagination pagination-sm mb-0">
+        {% if historial_data.atenciones_page.has_previous %}
+        <li class="page-item">
+            <button class="page-link rounded-start-pill"
+                    hx-get="{% url 'vacunacion:historial_paciente_detalle' paciente.id %}?page={{ historial_data.atenciones_page.previous_page_number }}&only_list=1"
+                    hx-include="#form-filtros-historial"
+                    hx-target="#contenedor-lista-historial"
+                    hx-indicator="#filtro-spinner">
+                <i class="bi bi-chevron-left me-1"></i>Anterior
+            </button>
+        </li>
+        {% else %}
+        <li class="page-item disabled">
+            <span class="page-link rounded-start-pill"><i class="bi bi-chevron-left me-1"></i>Anterior</span>
+        </li>
+        {% endif %}
+
+        {% for num in historial_data.atenciones_page.paginator.page_range %}
+            {% if num == historial_data.atenciones_page.number %}
+            <li class="page-item active" aria-current="page">
+                <span class="page-link">{{ num }}</span>
+            </li>
+            {% elif num > historial_data.atenciones_page.number|add:'-3' and num < historial_data.atenciones_page.number|add:'3' %}
+            <li class="page-item">
+                <button class="page-link"
+                        hx-get="{% url 'vacunacion:historial_paciente_detalle' paciente.id %}?page={{ num }}&only_list=1"
+                        hx-include="#form-filtros-historial"
+                        hx-target="#contenedor-lista-historial"
+                        hx-indicator="#filtro-spinner">
+                    {{ num }}
+                </button>
+            </li>
+            {% endif %}
+        {% endfor %}
+
+        {% if historial_data.atenciones_page.has_next %}
+        <li class="page-item">
+            <button class="page-link rounded-end-pill"
+                    hx-get="{% url 'vacunacion:historial_paciente_detalle' paciente.id %}?page={{ historial_data.atenciones_page.next_page_number }}&only_list=1"
+                    hx-include="#form-filtros-historial"
+                    hx-target="#contenedor-lista-historial"
+                    hx-indicator="#filtro-spinner">
+                Siguiente<i class="bi bi-chevron-right ms-1"></i>
+            </button>
+        </li>
+        {% else %}
+        <li class="page-item disabled">
+            <span class="page-link rounded-end-pill">Siguiente<i class="bi bi-chevron-right ms-1"></i></span>
+        </li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}

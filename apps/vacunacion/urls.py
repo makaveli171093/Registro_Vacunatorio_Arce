@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import views_registro
+from . import views_historial
 
 app_name = 'vacunacion'
 
@@ -15,6 +16,15 @@ urlpatterns = [
     path('registro/guardar-atencion/', views_registro.GuardarAtencionHTMXView.as_view(), name='registro_guardar_atencion'),
     path('registro/atenciones-dia/', views_registro.AtencionesDiaHTMXView.as_view(), name='registro_atenciones_dia'),
     path('registro/atencion/<int:pk>/detalle/', views_registro.DetalleAtencionModalView.as_view(), name='registro_detalle_atencion'),
+    path('registro/aplicacion/<int:pk>/editar/', views_registro.EditarAplicacionModalView.as_view(), name='registro_editar_aplicacion'),
+    path('registro/aplicacion/<int:pk>/quitar/', views_registro.QuitarAplicacionModalView.as_view(), name='registro_quitar_aplicacion'),
+
+    # ==========================================================================
+    # HISTORIAL DE VACUNACIÓN DEL PACIENTE (FASE 05)
+    # ==========================================================================
+    path('historial/', views_historial.HistorialVacunacionView.as_view(), name='historial_vacunacion'),
+    path('historial/buscar-pacientes/', views_historial.BuscarPacientesHistorialView.as_view(), name='historial_buscar_pacientes'),
+    path('historial/paciente/<int:paciente_id>/', views_historial.PacienteHistorialHTMXView.as_view(), name='historial_paciente_detalle'),
 
     # ==========================================================================
     # PANEL DE CONFIGURACIÓN PROGRAMÁTICA

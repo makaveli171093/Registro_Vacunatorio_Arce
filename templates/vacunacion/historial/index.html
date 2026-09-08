@@ -1,0 +1,197 @@
+{% extends 'base.html' %}
+
+{% block title %}Historial de Vacunación — Registro de Vacunación Arce{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+
+    <!-- CABECERA PRINCIPAL -->
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2 border-bottom pb-3">
+        <div>
+            <h2 class="page-title">
+                <i class="bi bi-clock-history text-primary"></i>Historial de Vacunación
+            </h2>
+            <p class="page-subtitle">Consulta cronológica integral de atenciones, dosis administradas y trazabilidad clínica por paciente.</p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <a href="{% url 'vacunacion:registro_diario' %}" class="btn btn-outline-primary btn-sm rounded-pill px-3 shadow-sm">
+                <i class="bi bi-journal-medical me-1"></i>Ir al Registro Diario
+            </a>
+        </div>
+    </div>
+
+    <!-- TARJETA DE BÚSQUEDA DE PACIENTE -->
+    <div class="card card-institutional mb-4" id="tarjeta-buscador-paciente">
+        <div class="card-body p-3 p-md-4">
+            <div class="row align-items-center">
+                <div class="col-lg-8 col-md-10 mx-auto">
+                    <label for="input-busqueda-paciente" class="form-label text-uppercase-label mb-2">
+                        <i class="bi bi-search text-primary me-1"></i>Buscar Paciente por C.I., Nombres, Apellidos o Celular:
+                    </label>
+                    <div class="input-group input-group-lg shadow-sm">
+                        <span class="input-group-text bg-white border-end-0 text-muted">
+                            <i class="bi bi-search"></i>
+                        </span>
+                        <input type="text"
+                               id="input-busqueda-paciente"
+                               class="form-control border-start-0 ps-0"
+                               placeholder="Escriba al menos 2 caracteres (ej. 8899001, Aramayo, Lucas...)"
+                               autocomplete="off"
+                               hx-get="{% url 'vacunacion:historial_buscar_pacientes' %}"
+                               hx-trigger="keyup changed delay:250ms, search"
+                               hx-target="#resultados-busqueda-historial"
+                               hx-indicator="#busqueda-spinner-historial">
+                        <span class="input-group-text bg-white border-start-0">
+                            <span id="busqueda-spinner-historial" class="spinner-border spinner-border-sm text-primary htmx-indicator" role="status"></span>
+                        </span>
+                    </div>
+
+                    <!-- CONTENEDOR DE RESULTADOS DE BÚSQUEDA -->
+                    <div id="resultados-busqueda-historial" class="mt-2 position-relative" style="z-index: 1000;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTENEDOR PRINCIPAL DEL HISTORIAL -->
+    <div id="contenedor-principal-historial">
+        {% if paciente %}
+            {% include 'vacunacion/historial/_paciente_historial.html' %}
+        {% else %}
+            <!-- ESTADO INICIAL: SIN PACIENTE SELECCIONADO -->
+            <div class="card card-institutional p-5 text-center my-3">
+                <div class="empty-state-container py-4">
+                    <div class="empty-state-icon mx-auto mb-3">
+                        <i class="bi bi-person-bounding-box"></i>
+                    </div>
+                    <h5 class="fw-bold text-dark mb-2">Seleccione un paciente para consultar su historial</h5>
+                    <p class="text-muted small mx-auto mb-0" style="max-width: 480px;">
+                        Utilice el buscador superior para localizar al paciente por cédula de identidad, nombres, apellidos o número de celular registrado.
+                    </p>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+</div>
+
+<!-- MODAL DETALLE DE ATENCIÓN (REUTILIZADO) -->
+<div class="modal fade" id="modalDetalleAtencion" tabindex="-1" aria-labelledby="modalDetalleAtencionLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content" id="modal-detalle-atencion-content">
+            <!-- Cargado dinámicamente vía HTMX -->
+        </div>
+    </div>
+</div>
+
+<!-- MODAL EDITAR APLICACIÓN (REUTILIZADO) -->
+<div class="modal fade" id="modalEditarAplicacion" tabindex="-1" aria-labelledby="modalEditarAplicacionLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" id="modal-editar-aplicacion-content">
+            <!-- Cargado dinámicamente vía HTMX -->
+        </div>
+    </div>
+</div>
+
+<!-- MODAL QUITAR APLICACIÓN (REUTILIZADO) -->
+<div class="modal fade" id="modalQuitarAplicacion" tabindex="-1" aria-labelledby="modalQuitarAplicacionLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" id="modal-quitar-aplicacion-content">
+            <!-- Cargado dinámicamente vía HTMX -->
+        </div>
+    </div>
+</div>
+
+<script>
+    var pacienteActivoId = {% if paciente %}{{ paciente.id }}{% else %}null{% endif %};
+
+    function seleccionarPacienteHistorial(id) {
+        pacienteActivoId = id;
+        document.getElementById('resultados-busqueda-historial').innerHTML = '';
+        var inputBusqueda = document.getElementById('input-busqueda-paciente');
+        if (inputBusqueda) {
+            inputBusqueda.value = '';
+        }
+        htmx.ajax('GET', '/vacunacion/historial/paciente/' + id + '/', {
+            target: '#contenedor-principal-historial',
+            swap: 'innerHTML'
+        });
+    }
+
+    function deseleccionarPacienteHistorial() {
+        pacienteActivoId = null;
+        var contenedor = document.getElementById('contenedor-principal-historial');
+        if (contenedor) {
+            contenedor.innerHTML = `
+                <div class="card card-institutional p-5 text-center my-3">
+                    <div class="empty-state-container py-4">
+                        <div class="empty-state-icon mx-auto mb-3">
+                            <i class="bi bi-person-bounding-box"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">Seleccione un paciente para consultar su historial</h5>
+                        <p class="text-muted small mx-auto mb-0" style="max-width: 480px;">
+                            Utilice el buscador superior para localizar al paciente por cédula de identidad, nombres, apellidos o número de celular registrado.
+                        </p>
+                    </div>
+                </div>
+            `;
+        }
+        var inputBusqueda = document.getElementById('input-busqueda-paciente');
+        if (inputBusqueda) {
+            setTimeout(function() { inputBusqueda.focus(); }, 120);
+        }
+    }
+
+    function limpiarFiltrosHistorial(pacienteId) {
+        var form = document.getElementById('form-filtros-historial');
+        if (form) {
+            form.reset();
+        }
+        htmx.ajax('GET', '/vacunacion/historial/paciente/' + pacienteId + '/?only_list=1', {
+            target: '#contenedor-lista-historial',
+            swap: 'outerHTML'
+        });
+    }
+
+    // Escucha de edición exitosa de aplicación para cerrar modal y refrescar la lista
+    document.body.addEventListener('aplicacionEditada', function(evt) {
+        var modalEl = document.getElementById('modalEditarAplicacion');
+        var modalInstance = bootstrap.Modal.getInstance(modalEl);
+        if (modalInstance) {
+            modalInstance.hide();
+        }
+        if (pacienteActivoId && evt.detail && evt.detail.paciente_id && String(pacienteActivoId) === String(evt.detail.paciente_id)) {
+            htmx.ajax('GET', '/vacunacion/historial/paciente/' + pacienteActivoId + '/?only_list=1', {
+                target: '#contenedor-lista-historial',
+                swap: 'outerHTML',
+                values: htmx.values(document.getElementById('form-filtros-historial'))
+            });
+        }
+    });
+
+    // Escucha de eliminación exitosa de aplicación para cerrar modales y refrescar la lista
+    document.body.addEventListener('aplicacionQuitada', function(evt) {
+        var modalQuitarEl = document.getElementById('modalQuitarAplicacion');
+        var modalQuitarInstance = bootstrap.Modal.getInstance(modalQuitarEl);
+        if (modalQuitarInstance) {
+            modalQuitarInstance.hide();
+        }
+
+        if (evt.detail && evt.detail.atencion_eliminada) {
+            var modalDetalleEl = document.getElementById('modalDetalleAtencion');
+            var modalDetalleInstance = bootstrap.Modal.getInstance(modalDetalleEl);
+            if (modalDetalleInstance) {
+                modalDetalleInstance.hide();
+            }
+        }
+
+        if (pacienteActivoId && evt.detail && evt.detail.paciente_id && String(pacienteActivoId) === String(evt.detail.paciente_id)) {
+            htmx.ajax('GET', '/vacunacion/historial/paciente/' + pacienteActivoId + '/?only_list=1', {
+                target: '#contenedor-lista-historial',
+                swap: 'outerHTML',
+                values: htmx.values(document.getElementById('form-filtros-historial'))
+            });
+        }
+    });
+</script>
+{% endblock %}

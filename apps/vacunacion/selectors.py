@@ -4,6 +4,7 @@ from django.db.models import QuerySet
 from .models import (
     GrupoPoblacional,
     GrupoPoblacionalVersion,
+    Intervencion,
     EsquemaProgramatico,
     AtencionVacunacion,
     AplicacionIntervencion
@@ -23,7 +24,7 @@ def calcular_estado_vigencia(
     if not activo:
         return "INACTIVO"
     if fecha_referencia is None:
-        fecha_referencia = timezone.now().date()
+        fecha_referencia = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
     if vigente_desde > fecha_referencia:
         return "PROGRAMADO"
     if vigente_hasta and vigente_hasta < fecha_referencia:
@@ -42,7 +43,7 @@ def obtener_versiones_grupo_disponibles_para_registro(fecha: date | None = None)
     Exige vigencia temporal en fecha y que tanto el grupo como la versión estén activos.
     """
     if fecha is None:
-        fecha = timezone.now().date()
+        fecha = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
     return GrupoPoblacionalVersion.objects.operativos_en(fecha).select_related('grupo_poblacional')
 
 
@@ -53,7 +54,7 @@ def obtener_versiones_grupo_historicas_en(fecha: date | None = None) -> QuerySet
     NO filtra por el flag 'activo', preservando la fidelidad histórica de la norma técnica.
     """
     if fecha is None:
-        fecha = timezone.now().date()
+        fecha = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
     return GrupoPoblacionalVersion.objects.historicos_en(fecha).select_related('grupo_poblacional')
 
 
@@ -63,7 +64,7 @@ def obtener_version_grupo_disponible_para_registro(grupo: GrupoPoblacional, fech
     Retorna la versión activa y vigente de un grupo específico para captura en la fecha indicada.
     """
     if fecha is None:
-        fecha = timezone.now().date()
+        fecha = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
     return grupo.version_vigente_en(fecha)
 
 
@@ -73,7 +74,7 @@ def obtener_version_grupo_historica(grupo: GrupoPoblacional, fecha: date | None 
     Retorna la versión normativa de un grupo para una fecha histórica sin importar su estado administrativo actual.
     """
     if fecha is None:
-        fecha = timezone.now().date()
+        fecha = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
     return grupo.version_historica_en(fecha)
 
 
@@ -97,7 +98,7 @@ def obtener_esquemas_disponibles_para_registro(
     Incluye select_related optimizado para evitar consultas N+1.
     """
     if fecha is None:
-        fecha = timezone.now().date()
+        fecha = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
     qs = EsquemaProgramatico.objects.operativos_en(fecha).select_related(
         'grupo_version',
         'grupo_version__grupo_poblacional',
@@ -122,7 +123,7 @@ def obtener_esquemas_historicos_en(
     Incluye select_related optimizado para evitar consultas N+1.
     """
     if fecha is None:
-        fecha = timezone.now().date()
+        fecha = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
     qs = EsquemaProgramatico.objects.historicos_en(fecha).select_related(
         'grupo_version',
         'grupo_version__grupo_poblacional',
@@ -348,5 +349,143 @@ def obtener_catalogo_disponible_para_paciente(
         'grupos_etarios': grupos_etarios,
         'grupos_especiales': grupos_especiales,
     }
+
+
+# ==============================================================================
+# SELECTOR DE HISTORIAL DE VACUNACIÓN DEL PACIENTE (FASE 05)
+# ==============================================================================
+
+def obtener_historial_vacunacion_paciente(
+    paciente,
+    fecha_desde: date | None = None,
+    fecha_hasta: date | None = None,
+    intervencion_id: int | str | None = None,
+    page: int = 1,
+    page_size: int = 10
+) -> dict:
+    """
+    Selector de dominio para el módulo de Historial de Vacunación del Paciente (Fase 05).
+    Recupera de forma eficiente y paginada el historial cronológico de atenciones y aplicaciones
+    de un paciente, aplicando filtros opcionales por rango de fechas e intervención.
+    Evita consultas N+1 mediante select_related y Prefetch.
+    """
+    from django.db.models import Prefetch
+    from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
+
+    intervenciones_disponibles = Intervencion.objects.all().order_by('orden', 'nombre')
+
+    if not paciente:
+        return {
+            'paciente': None,
+            'atenciones_page': None,
+            'total_atenciones': 0,
+            'total_dosis': 0,
+            'intervenciones_disponibles': intervenciones_disponibles,
+            'filtros': {
+                'fecha_desde': fecha_desde,
+                'fecha_hasta': fecha_hasta,
+                'intervencion_id': intervencion_id,
+            },
+            'error_rango_fechas': None,
+            'tiene_filtros_activos': False,
+        }
+
+    # Normalizar intervencion_id si viene como string vacía o 'None'
+    int_id_normalizado = None
+    if intervencion_id not in (None, '', 'None'):
+        try:
+            int_id_normalizado = int(intervencion_id)
+        except (ValueError, TypeError):
+            int_id_normalizado = None
+
+    # Validar coherencia de fechas
+    error_rango_fechas = None
+    if fecha_desde and fecha_hasta and fecha_desde > fecha_hasta:
+        error_rango_fechas = "La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'."
+
+    tiene_filtros_activos = bool(fecha_desde or fecha_hasta or int_id_normalizado)
+
+    if error_rango_fechas:
+        return {
+            'paciente': paciente,
+            'atenciones_page': [],
+            'total_atenciones': 0,
+            'total_dosis': 0,
+            'intervenciones_disponibles': intervenciones_disponibles,
+            'filtros': {
+                'fecha_desde': fecha_desde,
+                'fecha_hasta': fecha_hasta,
+                'intervencion_id': int_id_normalizado,
+            },
+            'error_rango_fechas': error_rango_fechas,
+            'tiene_filtros_activos': tiene_filtros_activos,
+        }
+
+    # Construir queryset base de aplicaciones filtradas
+    app_qs = AplicacionIntervencion.objects.select_related(
+        'dosis',
+        'dosis__intervencion',
+        'esquema_programatico',
+        'esquema_programatico__grupo_version',
+        'esquema_programatico__grupo_version__grupo_poblacional',
+        'registrado_por'
+    ).order_by('esquema_programatico__orden', 'dosis__intervencion__orden', 'dosis__orden')
+
+    if int_id_normalizado:
+        app_qs = app_qs.filter(dosis__intervencion_id=int_id_normalizado)
+
+    # Construir queryset de atenciones del paciente
+    atenciones_qs = AtencionVacunacion.objects.filter(
+        paciente=paciente
+    ).select_related(
+        'paciente',
+        'creada_por'
+    ).prefetch_related(
+        Prefetch('aplicaciones', queryset=app_qs, to_attr='aplicaciones_filtradas')
+    ).order_by('-fecha_atencion', '-created_at')
+
+    if fecha_desde:
+        atenciones_qs = atenciones_qs.filter(fecha_atencion__gte=fecha_desde)
+    if fecha_hasta:
+        atenciones_qs = atenciones_qs.filter(fecha_atencion__lte=fecha_hasta)
+    if int_id_normalizado:
+        atenciones_qs = atenciones_qs.filter(aplicaciones__dosis__intervencion_id=int_id_normalizado).distinct()
+
+    total_atenciones = atenciones_qs.count()
+
+    # Total de dosis filtradas
+    if int_id_normalizado:
+        total_dosis = AplicacionIntervencion.objects.filter(
+            atencion__in=atenciones_qs,
+            dosis__intervencion_id=int_id_normalizado
+        ).count()
+    else:
+        total_dosis = AplicacionIntervencion.objects.filter(
+            atencion__in=atenciones_qs
+        ).count()
+
+    paginator = Paginator(atenciones_qs, page_size)
+    try:
+        atenciones_page = paginator.page(page)
+    except PageNotAnInteger:
+        atenciones_page = paginator.page(1)
+    except EmptyPage:
+        atenciones_page = paginator.page(paginator.num_pages if paginator.num_pages > 0 else 1)
+
+    return {
+        'paciente': paciente,
+        'atenciones_page': atenciones_page,
+        'total_atenciones': total_atenciones,
+        'total_dosis': total_dosis,
+        'intervenciones_disponibles': intervenciones_disponibles,
+        'filtros': {
+            'fecha_desde': fecha_desde,
+            'fecha_hasta': fecha_hasta,
+            'intervencion_id': int_id_normalizado,
+        },
+        'error_rango_fechas': None,
+        'tiene_filtros_activos': tiene_filtros_activos,
+    }
+
 
 

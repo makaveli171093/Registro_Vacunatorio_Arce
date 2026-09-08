@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+
+{% block title %}Confirmar Eliminación de Paciente — Registro de Vacunación Arce{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-7 col-lg-6">
+            <div class="card card-institutional mt-4">
+                <div class="card-header bg-danger text-white py-3 px-4">
+                    <h5 class="mb-0 fw-bold">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>Confirmar Eliminación Permanente
+                    </h5>
+                </div>
+                <div class="card-body p-4">
+                    {% if tiene_historial %}
+                    <div class="alert alert-warning d-flex align-items-center mb-4">
+                        <i class="bi bi-shield-exclamation fs-3 text-warning me-3"></i>
+                        <div>
+                            <strong>El paciente no puede ser eliminado físicamente.</strong>
+                            <p class="mb-0 small text-muted">
+                                Registra <strong>{{ total_atenciones }} atención(es)</strong> y <strong>{{ total_aplicaciones }} dosis</strong>.
+                                Para preservar la integridad del historial clínico, el sistema requiere que se <strong>desactive</strong> en lugar de eliminarse.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-end gap-2">
+                        <a href="{% url 'pacientes:detalle' paciente.pk %}" class="btn btn-outline-secondary rounded-pill">Cancelar</a>
+                        <a href="{% url 'pacientes:desactivar' paciente.pk %}" class="btn btn-warning text-dark fw-bold rounded-pill">
+                            <i class="bi bi-person-dash me-1"></i>Ir a Desactivar Paciente
+                        </a>
+                    </div>
+                    {% else %}
+                    <p class="text-secondary mb-3">
+                        ¿Está seguro de que desea eliminar permanentemente al siguiente paciente del sistema?
+                    </p>
+
+                    <div class="card card-mint-highlight p-3 mb-4">
+                        <div class="fw-bold text-dark fs-5 mb-1">{{ paciente.nombre_completo }}</div>
+                        <div class="small text-muted">
+                            {% if paciente.ci %}<span>C.I.: <strong>{{ paciente.ci }}</strong> · </span>{% endif %}
+                            <span>Nacimiento: <strong>{{ paciente.fecha_nacimiento|date:'d/m/Y' }}</strong> ({{ paciente.edad_en }})</span>
+                        </div>
+                        <div class="small text-success mt-2">
+                            <i class="bi bi-check-circle me-1"></i>Sin registros clínicos asociados. La eliminación es segura.
+                        </div>
+                    </div>
+
+                    <div class="alert alert-danger py-2 px-3 small mb-4">
+                        <i class="bi bi-info-circle-fill me-1"></i>
+                        <strong>Atención:</strong> Esta acción no se puede deshacer y borrará el registro de la base de datos.
+                    </div>
+
+                    <form method="post">
+                        {% csrf_token %}
+                        <div class="d-flex justify-content-end gap-2">
+                            <a href="{% url 'pacientes:detalle' paciente.pk %}" class="btn btn-outline-secondary rounded-pill px-3">
+                                Cancelar
+                            </a>
+                            <button type="submit" class="btn btn-danger px-4 fw-bold rounded-pill shadow-sm">
+                                <i class="bi bi-trash-fill me-1"></i>Eliminar Permanentemente
+                            </button>
+                        </div>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+
+{% block title %}Confirmar Reactivación de Paciente — Registro de Vacunación Arce{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-7 col-lg-6">
+            <div class="card card-institutional mt-4">
+                <div class="card-header bg-success text-white py-3 px-4">
+                    <h5 class="mb-0 fw-bold">
+                        <i class="bi bi-person-check-fill me-2"></i>Reactivar Paciente
+                    </h5>
+                </div>
+                <div class="card-body p-4">
+                    <p class="text-secondary mb-3">
+                        ¿Está seguro de que desea <strong>reactivar</strong> al siguiente paciente?
+                    </p>
+
+                    <div class="card card-mint-highlight p-3 mb-4">
+                        <div class="fw-bold text-dark fs-5 mb-1">{{ paciente.nombre_completo }}</div>
+                        <div class="small text-muted">
+                            {% if paciente.ci %}<span>C.I.: <strong>{{ paciente.ci }}</strong> · </span>{% endif %}
+                            <span>Nacimiento: <strong>{{ paciente.fecha_nacimiento|date:'d/m/Y' }}</strong> ({{ paciente.edad_en }})</span>
+                        </div>
+                        <div class="small text-muted mt-2">
+                            <span class="badge bg-secondary">Estado actual: Inactivo</span>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-success py-2 px-3 small mb-4">
+                        <i class="bi bi-check-circle-fill text-success me-1"></i>
+                        Al reactivarse, el paciente volverá a figurar en las búsquedas operativas y estará habilitado para recibir nuevas atenciones del día.
+                    </div>
+
+                    <form method="post">
+                        {% csrf_token %}
+                        <div class="d-flex justify-content-end gap-2">
+                            <a href="{% url 'pacientes:detalle' paciente.pk %}" class="btn btn-outline-secondary rounded-pill px-3">
+                                Cancelar
+                            </a>
+                            <button type="submit" class="btn btn-primary px-4 fw-bold rounded-pill shadow-sm">
+                                <i class="bi bi-person-check-fill me-1"></i>Reactivar Paciente
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

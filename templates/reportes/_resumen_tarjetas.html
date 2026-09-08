@@ -1,0 +1,49 @@
+<div class="row g-3 mb-4">
+    <!-- ATENCIONES -->
+    <div class="col-md-4 col-sm-6">
+        <div class="metric-card metric-primary">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-uppercase-label d-block">Atenciones</span>
+                    <h2 class="metric-number text-primary" id="contador-atenciones">{{ data_reporte.total_atenciones }}</h2>
+                    <span class="text-muted small">Visitas de vacunación en el período</span>
+                </div>
+                <div class="module-icon-box bg-primary bg-opacity-10 text-primary">
+                    <i class="bi bi-calendar2-check-fill"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PACIENTES ÚNICOS -->
+    <div class="col-md-4 col-sm-6">
+        <div class="metric-card metric-info">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-uppercase-label d-block">Pacientes Únicos</span>
+                    <h2 class="metric-number text-info" id="contador-pacientes">{{ data_reporte.total_pacientes }}</h2>
+                    <span class="text-muted small">Personas distintas beneficiadas</span>
+                </div>
+                <div class="module-icon-box bg-info bg-opacity-10 text-info">
+                    <i class="bi bi-people-fill"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- DOSIS REGISTRADAS -->
+    <div class="col-md-4 col-sm-12">
+        <div class="metric-card metric-success">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-uppercase-label d-block">Dosis Registradas</span>
+                    <h2 class="metric-number text-success" id="contador-dosis">{{ data_reporte.total_dosis }}</h2>
+                    <span class="text-muted small">Biológicos e intervenciones aplicadas</span>
+                </div>
+                <div class="module-icon-box bg-success bg-opacity-10 text-success">
+                    <i class="bi bi-shield-fill-check"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

@@ -139,22 +139,88 @@ apps/
 * **Inmutabilidad de Identidad de Grupo Poblacional:** Un `GrupoPoblacional` utilizado en aplicaciones a través de sus versiones no puede modificar `codigo` ni `nombre`. Se permiten cambios en `descripcion`, `orden` y `activo`.
 * **Preservación Histórica:** La desactivación (`activa=False` / `activo=False`) oculta los elementos para la operación futura pero preserva intacta la lectura y relaciones de las aplicaciones históricas.
 
-#### 4.7.3 Interfaz del Registro Diario de Vacunación (Fase 04B)
+#### 4.7.3 Interfaz del Registro Diario de Vacunación (Fase 04B / 04C.1)
 * **Ruta Principal:** `/vacunacion/registro/` estructurada en un diseño desktop-first 100% offline basado en Django Templates, Bootstrap 5 y HTMX local.
 * **Flujo de Captura:** Búsqueda dinámica con debounce de pacientes por CI, nombres o celular, alta rápida en modal accesible con selección automática, cálculo dinámico de edad cronológica, resolución de esquemas compatibles por edad y grupos especiales colapsables.
 * **Separación de Lógica en Capa de Dominio:** El selector `obtener_catalogo_disponible_para_paciente(paciente, fecha_atencion)` encapsula la evaluación etaria, vigencia temporal, grupos especiales y aplicaciones previas sin duplicar reglas en vistas o JavaScript.
 * **Control Visual y Backend de Dosis:** Prevención de selección duplicada por `DosisIntervencion` en la UI y deshabilitación de dosis ya aplicadas en la atención del día.
 * **Registro del Día y Trazabilidad:** Tabla reactiva con una fila por atención diaria (ordenada por `created_at DESC`), con columna `Hora registro` y modal de auditoría por aplicación.
 
+#### 4.7.4 Edición Simple de Aplicaciones del Mismo Día (Fase 04D)
+* **Regla de Inmutabilidad por Fecha:** Solo las aplicaciones de atenciones del día actual (`atencion.fecha_atencion == timezone.localdate()`) pueden modificarse. Los registros de fechas anteriores son estrictamente de solo lectura y cualquier intento de modificación es rechazado con `HTTP 403` / `ValidationError` (*"Este registro pertenece a una fecha anterior y ya no puede modificarse."*).
+* **Capa de Servicios (`editar_aplicacion_intervencion`):**
+  - Encapsulación atómica (`@transaction.atomic`).
+  - Bloqueo concurrente de la fila con `select_for_update()`.
+  - Re-validación estricta de fecha `fecha_atencion == hoy`.
+  - Validación de compatibilidad etaria del nuevo esquema para el paciente y vigencia operativa activa en la fecha.
+  - Prevención de duplicados en la misma atención (`.exclude(pk=aplicacion.pk)`).
+  - Preservación de identidad de la fila: `pk`, `atencion`, `registrado_por` y `created_at` permanecen invariables; se actualizan directamente `esquema_programatico`, `dosis` y `observaciones`, actualizándose automáticamente `updated_at`.
+  - Cero entidades o tablas redundantes de historial/auditoría para mantener el modelo limpio y eficiente.
+* **Permisos y Seguridad:** Protegido por el permiso nativo `vacunacion.change_aplicacionintervencion`.
+* **Sincronización HTMX:** Al completar la edición, se emite el evento `aplicacionEditada` que actualiza en tiempo real el modal de detalle, la tabla diaria y el panel de trabajo del paciente (liberando o marcando las dosis en la interfaz sin recargar la página).
+
+#### 4.7.5 Quitar Aplicaciones Registradas por Error el Mismo Día (Fase 04D.1)
+* **Regla de Inmutabilidad por Fecha:** Solo las aplicaciones registradas en la jornada del día actual (`atencion.fecha_atencion == timezone.localdate()`) pueden quitarse. Registros anteriores son inmutables (`HTTP 403`).
+* **Capa de Servicios (`quitar_aplicacion_intervencion`):**
+  - Encapsulación atómica (`@transaction.atomic`).
+  - Bloqueo concurrente de la fila con `select_for_update()`.
+  - Re-validación de fecha tras el bloqueo (`fecha_atencion == hoy`).
+  - Eliminación física directa (`app.delete()`) sin soft-delete, estados intermedios ni entidades de auditoría/historial.
+  - **Limpieza Automática de Atenciones Vacías:** Si la aplicación eliminada era la última de la `AtencionVacunacion`, la atención queda vacía y se elimina automáticamente dentro de la misma transacción atómica.
+* **Permisos y Seguridad:** Protegido por el permiso nativo `vacunacion.delete_aplicacionintervencion`.
+* **Sincronización HTMX:** Emite el evento `aplicacionQuitada` que cierra el modal de confirmación, actualiza la tabla del Registro del Día, actualiza o cierra el modal de detalle y refresca el panel de vacunación del paciente activo para liberar inmediatamente la dosis administrada.
+
 ### 4.8 Panel Institucional de Configuración PAI
 * **Ubicación:** `/vacunacion/configuracion/` con subpaneles para Grupos, Versiones, Intervenciones, Dosis y Esquemas.
 * **Seguridad y Permisos:** Protegido backend con el permiso nativo `vacunacion.manage_programmatic_configuration`. Usuarios autenticados sin permiso reciben `HTTP 403 Forbidden` y usuarios no autenticados son redirigidos a login.
 
+### 4.9 Historial de Vacunación del Paciente (Fase 05)
+* **Ubicación y Acceso:** `/vacunacion/historial/` (`vacunacion:historial_vacunacion`), accesible desde la barra lateral.
+* **Permisos:** Protegido backend con el permiso nativo `vacunacion.view_atencionvacunacion`.
+* **Búsqueda y Privacidad:** Búsqueda reactiva por C.I., nombres, apellidos o celular sin listados masivos iniciales (requiere mínimo 2 caracteres).
+* **Selector de Dominio (`obtener_historial_vacunacion_paciente`):**
+  - Agrupación por `AtencionVacunacion` en orden cronológico descendente (`fecha_atencion DESC`).
+  - Cálculo de edad histórica exacta a la fecha de cada atención (`paciente.edad_en(atencion.fecha_atencion)`).
+  - Optimización anti-N+1 con `select_related` y `prefetch_related(Prefetch(...))`.
+  - Filtros opcionales por rango de fechas (`fecha_desde`, `fecha_hasta`) e intervención catalogada (`intervencion_id`).
+  - Validación de coherencia temporal (`fecha_desde <= fecha_hasta`).
+  - Paginación nativa por atenciones (10 por página) manteniendo los filtros aplicados.
+### 4.10 Reportes y Estadísticas Operativas (Fase 06)
+* **Ubicación y Acceso:** `/reportes/vacunacion/` (`reportes:reporte_vacunacion`), accesible desde la barra lateral institucional.
+* **Permisos:** Protegido backend con el permiso nativo `vacunacion.view_atencionvacunacion` tanto en la interfaz interactiva como en las descargas.
+* **Semántica de los Indicadores Globales:**
+  - **Atenciones:** Cantidad de `AtencionVacunacion` distintas con al menos una aplicación que cumple los filtros aplicados.
+  - **Pacientes Únicos:** Cantidad de `Paciente` distintos presentes en los registros filtrados.
+  - **Dosis Registradas:** Cantidad total de `AplicacionIntervencion` que cumplen los criterios de filtrado.
+* **Selector Central (`obtener_reporte_vacunacion`):**
+  - Ejecuta agregaciones directas en base de datos (`Count('id')`, `.distinct()`, `.values()`) para calcular resúmenes por Intervención, por Dosis y por Grupo Poblacional (conservando la clasificación normativa registrada mediante `EsquemaProgramatico` sin recalcularla por edad actual).
+  - Detalle paginado (50 aplicaciones por página) con optimización anti-N+1 mediante `select_related`.
+  - Validación de rango de fechas (`fecha_desde <= fecha_hasta <= hoy`).
+* **Exportaciones Seguras:**
+  - **CSV:** Codificación UTF-8 con BOM (`\ufeff`) para compatibilidad directa con Microsoft Excel en Windows.
+  - **Excel XLSX:** Archivo multipágina generado con `openpyxl` que incluye hoja `Resumen` (parámetros, métricas y agregaciones) y hoja `Detalle` (autofiltro y fila superior congelada).
+  - **Protección contra Formula Injection:** Sanitización automática de cadenas que inicien con `=`, `+`, `-`, `@`.
+
+### 4.11 Usuarios, Perfiles y Operación en Red Local (Fase 07)
+* **Perfiles Operativos Nativos:** Tres perfiles implementados mediante Django Groups y Permissions:
+  - **`Administrador`:** Control total (Registro, Historial, Reportes, Configuración PAI y Gestión de Usuarios).
+  - **`Registrador`:** Operación diaria (Registro Diario, creación rápida de pacientes, edición/eliminación del día actual, Historial de consulta).
+  - **`Consulta y Reportes`:** Solo lectura (Historial, Reportes y Exportaciones CSV/Excel).
+* **Gestión Institucional de Usuarios (`/usuarios/`):** Interfaz dedicada para crear, editar, asignar perfiles y activar/desactivar usuarios (sin eliminación física para preservar trazabilidad de `creada_por` y `registrado_por`).
+  - **Autoprotección:** Bloqueo de auto-desactivación para el administrador en sesión.
+  - **Protección del Último Administrador:** Bloqueo de desactivación o remoción de rol para el último administrador activo.
+* **Infraestructura y Preparación para Producción LAN:**
+  - **Servidor WSGI Windows:** `Waitress` para ejecución en entorno local Windows.
+  - **Archivos Estáticos:** `WhiteNoise` con compresión y almacenamiento manifest.
+  - **Base de Datos Multiusuario:** Preparado para `PostgreSQL` (driver `psycopg 3`) vía `DATABASE_URL`, manteniendo `SQLite` para desarrollo.
+  - **Healthcheck:** Endpoint `/health/` con verificación de conexión a base de datos.
+  - **Arranque Automatizado:** Script PowerShell `scripts/start_lan_server.ps1` y guía completa en `docs/DEPLOYMENT_LAN.md`.
+
 ---
 
-## 5. Evolución Futura y Preparación para APIs
+## 5. Preparación para Integraciones y APIs
 
-La arquitectura prevé:
-1. **Validación Definitiva del Catálogo (Fase 03B):** Carga definitiva del catálogo una vez validadas las 5 decisiones clínicas pendientes (IPV/OPV, Vitamina A CC/CD, Antitetánica vs. PNO DT, COVID-19 y Vacunación Extraordinaria).
-2. **Incorporación de Django REST Framework:** Las URLs y servicios desacoplados permitirán exponer rutas `/api/v1/` sin duplicar reglas de vigencia o negocio.
-3. **Registro Diario Transaccional:** La entidad transaccional de atención vinculará `Paciente`, `EsquemaProgramatico` (resuelto para la fecha de atención) y el operador responsable.
+La arquitectura del sistema está consolidada en su versión 1.0 y prevé para etapas posteriores:
+1. **Incorporación de Django REST Framework:** Las URLs, selectores y servicios desacoplados permitirán exponer rutas `/api/v1/` sin duplicar reglas de vigencia o negocio.
+2. **Interoperabilidad en Salud:** Estructura de modelos preparada para exportaciones normativas hacia plataformas del Ministerio de Salud o sistemas hospitalarios.
+

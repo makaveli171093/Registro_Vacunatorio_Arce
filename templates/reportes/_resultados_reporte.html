@@ -1,0 +1,17 @@
+<div id="contenedor-resultados-reporte">
+    {% if data_reporte.error_rango_fechas %}
+    <div class="alert alert-danger d-flex align-items-center py-2 px-3 mb-4 rounded-3 shadow-sm" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+        <div><strong>Atención:</strong> {{ data_reporte.error_rango_fechas }}</div>
+    </div>
+    {% else %}
+        <!-- 1. TARJETAS DE MÉTRICAS GLOBALES -->
+        {% include 'reportes/_resumen_tarjetas.html' %}
+
+        <!-- 2. TABLAS RESUMEN -->
+        {% include 'reportes/_resumen_tablas.html' %}
+
+        <!-- 3. DETALLE DE APLICACIONES -->
+        {% include 'reportes/_tabla_detalle.html' %}
+    {% endif %}
+</div>

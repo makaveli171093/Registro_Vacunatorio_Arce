@@ -1,0 +1,151 @@
+<div id="contenedor-lista-historial">
+    {% if historial_data.error_rango_fechas %}
+    <div class="alert alert-danger d-flex align-items-center py-2 px-3 mb-3 small" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+        <div>{{ historial_data.error_rango_fechas }}</div>
+    </div>
+    {% endif %}
+
+    <!-- BARRA DE RESUMEN Y CONTADORES -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 pb-2 border-bottom">
+        <div class="small text-muted">
+            <span class="me-3">
+                <i class="bi bi-calendar2-check text-primary me-1"></i>
+                Atenciones registradas: <strong class="text-dark">{{ historial_data.total_atenciones }}</strong>
+            </span>
+            <span>
+                <i class="bi bi-shield-check text-success me-1"></i>
+                Dosis registradas: <strong class="text-dark">{{ historial_data.total_dosis }}</strong>
+            </span>
+        </div>
+        {% if historial_data.tiene_filtros_activos and not historial_data.error_rango_fechas %}
+        <div>
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle small py-1 px-2">
+                <i class="bi bi-funnel-fill me-1"></i>Filtros aplicados
+            </span>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if historial_data.total_atenciones == 0 %}
+        {% if historial_data.tiene_filtros_activos %}
+        <!-- ESTADO VACÍO CON FILTROS APLICADOS -->
+        <div class="card card-institutional p-5 text-center my-3">
+            <div class="empty-state-container py-3">
+                <div class="empty-state-icon mx-auto mb-2">
+                    <i class="bi bi-funnel"></i>
+                </div>
+                <h6 class="text-dark fw-bold">No existen vacunaciones que coincidan con los filtros seleccionados.</h6>
+                <p class="text-muted small mb-3">Intente ajustar el rango de fechas o seleccionar otra intervención.</p>
+                <div>
+                    <button type="button"
+                            class="btn btn-outline-secondary btn-sm px-3 rounded-pill"
+                            onclick="limpiarFiltrosHistorial({{ paciente.id }})">
+                        <i class="bi bi-x-circle me-1"></i>Limpiar filtros
+                    </button>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <!-- ESTADO VACÍO SIN VACUNACIONES -->
+        <div class="card card-institutional p-5 text-center my-3">
+            <div class="empty-state-container py-3">
+                <div class="empty-state-icon mx-auto mb-2">
+                    <i class="bi bi-calendar-x"></i>
+                </div>
+                <h6 class="text-dark fw-bold">Este paciente todavía no tiene vacunaciones registradas.</h6>
+                <p class="text-muted small mb-0">Puede registrar nuevas dosis en el módulo de Registro Diario.</p>
+            </div>
+        </div>
+        {% endif %}
+    {% else %}
+        <!-- LISTA CRONOLÓGICA DE ATENCIONES -->
+        <div class="d-flex flex-column gap-3">
+            {% for atencion in historial_data.atenciones_page %}
+            <div class="card card-institutional overflow-hidden tarjeta-atencion-historial">
+                <div class="card-header d-flex justify-content-between align-items-center py-2 px-3 border-bottom flex-wrap gap-2">
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <span class="fs-6 fw-bold text-dark">
+                            <i class="bi bi-calendar-event text-primary me-1"></i>
+                            {{ atencion.fecha_atencion|date:'d/m/Y' }}
+                        </span>
+                        {% if atencion.fecha_atencion == hoy %}
+                        <span class="badge bg-primary text-white small">Jornada de Hoy</span>
+                        {% endif %}
+                        <span class="badge bg-white text-secondary border small">
+                            <i class="bi bi-clock-history me-1"></i>Edad en atención: <strong class="text-dark">{{ atencion.edad_paciente }}</strong>
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis border small">
+                            {{ atencion.aplicaciones_filtradas|length }} dosis
+                        </span>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-primary rounded-pill px-3 py-0 small fw-semibold"
+                                hx-get="{% url 'vacunacion:registro_detalle_atencion' atencion.pk %}"
+                                hx-target="#modal-detalle-atencion-content"
+                                data-bs-toggle="modal"
+                                data-bs-target="#modalDetalleAtencion"
+                                title="Ver detalle completo y opciones">
+                            <i class="bi bi-eye me-1"></i>Detalle
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="ps-3">Intervención / Dosis</th>
+                                    <th scope="col">Grupo Normativo</th>
+                                    <th scope="col">Registrado por</th>
+                                    <th scope="col">Hora de registro</th>
+                                    {% if atencion.observaciones %}
+                                    <th scope="col" class="pe-3">Observaciones</th>
+                                    {% endif %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for app in atencion.aplicaciones_filtradas %}
+                                <tr>
+                                    <td class="ps-3">
+                                        <strong class="text-dark">{{ app.dosis.intervencion.nombre }}</strong>
+                                        <div class="text-muted small">{{ app.dosis.nombre }} ({{ app.dosis.codigo }})</div>
+                                        {% if app.observaciones %}
+                                        <div class="text-muted small fst-italic mt-1">
+                                            <i class="bi bi-chat-text me-1"></i>{{ app.observaciones }}
+                                        </div>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-light text-dark border">
+                                            {{ app.esquema_programatico.grupo_version.grupo_poblacional.nombre }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <i class="bi bi-person-badge me-1 text-muted"></i>{{ app.registrado_por.username }}
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-white text-secondary border">
+                                            <i class="bi bi-clock me-1 text-primary"></i>{{ app.created_at|date:'H:i:s' }}
+                                        </span>
+                                    </td>
+                                    {% if atencion.observaciones %}
+                                    <td class="pe-3 text-muted small">
+                                        {{ atencion.observaciones|truncatechars:40 }}
+                                    </td>
+                                    {% endif %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        {% include 'vacunacion/historial/_paginacion.html' %}
+    {% endif %}
+</div>

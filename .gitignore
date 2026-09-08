@@ -50,3 +50,11 @@ db.sqlite3
 
 # Backups locales
 backups/
+
+# Scratch y archivos temporales
+scratch/
+
+# Logs de producción y PID de servidor
+logs/
+run/
+*.pid

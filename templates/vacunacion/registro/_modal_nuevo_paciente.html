@@ -1,6 +1,7 @@
 <form hx-post="{% url 'vacunacion:registro_crear_paciente' %}"
-      hx-target="#panel-trabajo"
+      hx-target="#modal-nuevo-paciente-body"
       hx-indicator="#nuevo-paciente-spinner"
+      hx-disabled-elt="#btn-guardar-nuevo-paciente"
       hx-include="#fecha_atencion"
       id="form-nuevo-paciente">
     {% csrf_token %}

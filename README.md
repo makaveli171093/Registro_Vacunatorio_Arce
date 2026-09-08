@@ -1,223 +1,84 @@
 # Sistema de Registro de Vacunación
 
-Sistema web modular para el control, registro diario y seguimiento de vacunaciones en establecimientos de salud, diseñado inicialmente para operar en red de área local (LAN) y preparado para migración a infraestructura institucional y servicios API REST.
+Sistema web modular para el control, registro diario y seguimiento de vacunaciones en establecimientos de salud, diseñado para operar en red de área local (LAN) institucional sobre Windows Server / PC con PostgreSQL y servidor WSGI Waitress.
 
 ---
 
-## Objetivo
+## ESTADO DEL PROYECTO — v1.0
 
-Reemplazar de manera eficiente y segura las hojas de cálculo (Excel) utilizadas actualmente para el registro diario de vacunaciones, garantizando:
-* Mayor velocidad y ergonomía en la captura de datos de pacientes y dosis.
-* Integridad transaccional y persistencia relacional.
-* Funcionamiento ininterrumpido en redes locales sin necesidad de conexión a Internet externa.
-* Extensibilidad para integración futura con otros sistemas institucionales de salud.
+El sistema se encuentra formalmente cerrado y validado en su **Versión 1.0**, con las siguientes funcionalidades operativas implementadas y verificadas:
+
+1. **Registro Diario:** Panel de captura diaria ágil y ergonómico para personal de enfermería y registro en puesto de vacunación.
+2. **Búsqueda y creación de pacientes:** Búsqueda reactiva por C.I., nombres, apellidos o celular, y alta rápida de nuevos pacientes en modal integrado sin salir del flujo de atención.
+3. **Registro de múltiples aplicaciones en una atención:** Vinculación de una atención diaria por paciente con una o más aplicaciones de dosis administradas en la misma jornada.
+4. **Prevención de duplicados:** Validación de unicidad que impide registrar la misma dosis más de una vez en la misma atención de un paciente.
+5. **Edición del mismo día:** Corrección directa de esquema o notas de una dosis aplicada durante la jornada del día actual.
+6. **Quitar aplicación del mismo día:** Eliminación física directa de aplicaciones registradas por error durante la jornada de hoy, con eliminación automática de atenciones que queden sin dosis.
+7. **Cierre automático de registros anteriores:** Los registros de fechas previas quedan protegidos en modo estricto de solo lectura (no modificables ni eliminables).
+8. **Historial de Vacunación:** Módulo de consulta cronológica de todas las dosis y atenciones históricas aplicadas a un paciente con filtros por rango de fechas y biológicos.
+9. **Reportes operativos:** Estadísticas y resúmenes institucionales por intervención, por dosis y por grupo poblacional en rangos de fecha seleccionables.
+10. **Exportación CSV/XLSX:** Generación y descarga de datos en formato CSV (con BOM UTF-8 para Excel) y libros Microsoft Excel XLSX nativos multipágina con openpyxl.
+11. **Configuración programática versionada:** Módulo de administración del catálogo PAI (grupos poblacionales, versiones normativas con rangos de edad, biológicos, dosis y esquemas con vigencia temporal y cierre en cascada).
+12. **Usuarios y perfiles:** Control de acceso institucional con 3 perfiles operativos (`Administrador`, `Registrador`, `Consulta y Reportes`) y módulo institucional de gestión de cuentas.
+13. **PostgreSQL:** Base de datos relacional de producción (`vacunatorio_db`), con transacciones ACID y bloqueos de fila (`SELECT FOR UPDATE`).
+14. **Waitress:** Servidor de aplicaciones WSGI para entornos Windows institucionales en red local.
+15. **WhiteNoise:** Servidor optimizado de archivos estáticos locales con compresión y versionado manifest.
+16. **Despliegue LAN:** Scripts de automatización en PowerShell y soporte para múltiples terminales en red de área local.
+17. **Healthcheck:** Endpoint de diagnóstico `/health/` para monitoreo continuo del estado del servicio y conectividad de base de datos.
 
 ---
 
-## Tecnologías
+## Tecnologías y Stack
 
-* **Lenguaje:** Python 3.10+
+* **Lenguaje:** Python 3.12+
 * **Framework Web:** Django 5.1+
-* **Gestión de Entorno:** `django-environ`
-* **Base de Datos:** Relacional (SQLite en desarrollo local, configurable para PostgreSQL en producción)
-* **Frontend:** Django Templates + Bootstrap 5 + Bootstrap Icons + HTMX (100% alojados localmente)
-* **Arquitectura de Software:** Monolito Modular Django
+* **Gestión de Configuración:** `django-environ`
+* **Base de Datos:** PostgreSQL en producción (SQLite únicamente para desarrollo local y testing)
+* **Servidor WSGI:** Waitress
+* **Archivos Estáticos:** WhiteNoise
+* **Frontend:** Django Templates + Bootstrap 5 + Bootstrap Icons + HTMX (100% alojados localmente, sin conexión externa requerida)
+* **Planillas Excel:** `openpyxl`
 
 ---
 
 ## Arquitectura
 
-El proyecto está diseñado bajo un enfoque de **Monolito Modular**, separando las responsabilidades por áreas de negocio dentro del paquete `apps/`.
+El proyecto está diseñado bajo un enfoque de **Monolito Modular**, separando las responsabilidades por áreas de negocio dentro del paquete `apps/`:
 
-* **Configuración desacoplada:** Estructura modular de settings (`base.py`, `local.py`, `production.py`).
-* **Seguridad y Usuario Base:** Modelo `accounts.User` personalizado que hereda de `AbstractUser` configurado desde el inicio del proyecto (`AUTH_USER_MODEL`).
-* **Modelos Base:** `TimeStampedModel` para trazabilidad automática de creación y modificación de registros.
-* **Sin dependencias externas en tiempo de ejecución:** Todos los recursos frontend (CSS, JS, Fonts) están embebidos en el servidor local.
-
----
-
-## Aplicaciones y Modelos del Dominio
-
-| Aplicación | Modelos | Responsabilidad |
-| :--- | :--- | :--- |
-| **`apps.core`** | `TimeStampedModel` | Modelos abstractos base con auditoría temporal (`created_at`, `updated_at`), dashboard y utilidades compartidas. |
-| **`apps.accounts`** | `User` | Modelo de usuario personalizado que hereda de `AbstractUser`, autenticación y control de accesos. |
-| **`apps.pacientes`** | `Paciente` | Registro e identificación de pacientes, C.I. opcional normalizado (`NULL`), números de celular compartidos y cálculo cronológico dinámico de edad (`paciente.edad_en(fecha)`). |
-| **`apps.vacunacion`** | `Intervencion`, `DosisIntervencion`, `GrupoPoblacional`, `EsquemaProgramatico` | Catálogo unificado de intervenciones sanitarias (vacunas biológicas, suplementos como Vitamina A), esquemas de dosis flexibles (`PROTECT` en borrado), grupos poblacionales y esquemas programáticos multidimensionales. |
-| **`apps.reportes`** | *(Estructura preparada)* | Generación de reportes diarios, mensuales, consolidados y exportaciones. |
-| **`apps.auditoria`** | *(Estructura preparada)* | Trazabilidad y seguimiento de operaciones críticas en el sistema. |
+| Aplicación | Responsabilidad |
+| :--- | :--- |
+| **`apps.core`** | Modelos base (`TimeStampedModel`), dashboard institucional y endpoint de monitoreo `/health/`. |
+| **`apps.accounts`** | Modelo `User` personalizado, autenticación, perfiles operativos institucionales y gestión de usuarios. |
+| **`apps.pacientes`** | Identificación, alta, edición, estado activo/inactivo y cálculo cronológico exacto de edad. |
+| **`apps.vacunacion`** | Catálogo programático PAI versionado, panel de configuración, Registro Diario e Historial de Vacunación. |
+| **`apps.reportes`** | Agregaciones, resúmenes estadísticos y exportaciones seguras en formatos CSV y Excel XLSX. |
+| **`apps.auditoria`** | Registro inmutable de eventos y cambios sobre la configuración programática. |
 
 ---
 
-## Instalación
+## Documentación del Sistema
 
-### 1. Clonar o acceder al directorio del proyecto:
-```bash
-cd "d:\DESARROLLO\PRODUCCION JARED\REGISTRO DE VACUNAS"
-```
+Toda la documentación técnica y operativa se encuentra disponible en la carpeta `docs/`:
 
-### 2. Crear y activar el entorno virtual:
-* **En Windows (PowerShell):**
-  ```powershell
-  python -m venv .venv
-  .venv\Scripts\Activate.ps1
-  ```
-* **En Linux / macOS:**
-  ```bash
-  python3 -m venv .venv
-  source .venv/bin/activate
-  ```
-
-### 3. Instalar dependencias del proyecto:
-* **Para desarrollo local:**
-  ```bash
-  pip install -r requirements/local.txt
-  ```
-* **Para producción:**
-  ```bash
-  pip install -r requirements/production.txt
-  ```
+* [`docs/RELEASE_V1.md`](docs/RELEASE_V1.md): Documento de cierre formal y alcance de la Versión 1.0.
+* [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): Principios arquitectónicos, modelo de dominio y diseño detallado.
+* [`docs/DEPLOYMENT_LAN.md`](docs/DEPLOYMENT_LAN.md): Guía de despliegue paso a paso en red de área local (LAN).
+* [`docs/INICIO_AUTOMATICO_WINDOWS.md`](docs/INICIO_AUTOMATICO_WINDOWS.md): Configuración de arranque automático del servidor como servicio o tarea programada en Windows.
+* [`docs/RESPALDO_Y_RESTAURACION.md`](docs/RESPALDO_Y_RESTAURACION.md): Procedimientos de copia de seguridad periódica y restauración de PostgreSQL.
+* [`docs/SOLUCION_PROBLEMAS_LAN.md`](docs/SOLUCION_PROBLEMAS_LAN.md): Diagnóstico y resolución de incidencias de conectividad y operación en red.
 
 ---
 
-## Variables de Entorno
-
-Copie el archivo de plantilla `.env.example` para crear su archivo `.env` local:
-
-```bash
-cp .env.example .env
-```
-
-Parámetros disponibles en `.env`:
-
-```ini
-DEBUG=True
-SECRET_KEY=django-insecure-clave-secreta-para-desarrollo-local
-ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.100
-DATABASE_URL=sqlite:///db.sqlite3
-LANGUAGE_CODE=es
-TIME_ZONE=America/La_Paz
-ENVIRONMENT=development
-```
-
----
-
-## Migraciones
-
-Para inicializar o actualizar la base de datos con las migraciones del proyecto:
-
-```bash
-python manage.py makemigrations accounts pacientes vacunacion
-python manage.py migrate
-```
-
----
-
-## Creación de Administrador
-
-Cree el primer superusuario para administrar el sistema e iniciar sesión:
-
-```bash
-python manage.py createsuperuser
-```
-
-Siga las instrucciones en la consola para ingresar:
-* **Usuario**
-* **Correo electrónico**
-* **Contraseña**
-
----
-
-## Ejecución en Desarrollo
-
-Para iniciar el servidor de desarrollo local:
-
-```bash
-python manage.py runserver 0.0.0.0:8000
-```
-
-* **Panel Principal / Dashboard:** [http://127.0.0.1:8000/](http://127.0.0.1:8000/)
-* **Inicio de Sesión:** [http://127.0.0.1:8000/accounts/login/](http://127.0.0.1:8000/accounts/login/)
-* **Panel de Administración Django:** [http://127.0.0.1:8000/admin/](http://127.0.0.1:8000/admin/)
-
----
-
-## Pruebas Automatizadas
+## Ejecución de Pruebas
 
 Para ejecutar la suite completa de pruebas unitarias:
 
-```bash
-python manage.py test
+```powershell
+.\.venv\Scripts\python.exe manage.py test
 ```
 
----
+Verificación del estado del sistema:
 
-## Estructura del Proyecto
-
-```text
-REGISTRO DE VACUNAS/
-├── .env.example
-├── .gitignore
-├── manage.py
-├── README.md
-├── requirements/
-│   ├── base.txt
-│   ├── local.txt
-│   └── production.txt
-├── config/
-│   ├── __init__.py
-│   ├── asgi.py
-│   ├── wsgi.py
-│   ├── urls.py
-│   └── settings/
-│       ├── __init__.py
-│       ├── base.py
-│       ├── local.py
-│       └── production.py
-├── apps/
-│   ├── __init__.py
-│   ├── core/
-│   │   ├── models.py                          # TimeStampedModel
-│   │   ├── views.py                           # DashboardView
-│   │   ├── urls.py
-│   │   └── tests.py
-│   ├── accounts/
-│   │   ├── models.py                          # User(AbstractUser)
-│   │   ├── admin.py                           # CustomUserAdmin
-│   │   ├── views.py                           # UserLoginView, UserLogoutView
-│   │   ├── urls.py
-│   │   └── tests.py
-│   ├── pacientes/
-│   │   ├── models.py                          # Paciente (CI opcional, Celular compartido)
-│   │   ├── admin.py                           # PacienteAdmin
-│   │   ├── services.py                        # EdadPaciente y cálculo cronológico exacto
-│   │   ├── views.py
-│   │   ├── urls.py
-│   │   └── tests.py
-│   ├── vacunacion/
-│   │   ├── models.py                          # Intervencion, DosisIntervencion, GrupoPoblacional, EsquemaProgramatico
-│   │   ├── admin.py                           # IntervencionAdmin (Inline Dosis), DosisIntervencionAdmin, EsquemaProgramaticoAdmin
-│   │   ├── views.py
-│   │   ├── urls.py
-│   │   └── tests.py
-│   ├── reportes/
-│   └── auditoria/
-├── templates/
-│   ├── base.html
-│   ├── includes/
-│   ├── accounts/
-│   │   └── login.html
-│   └── core/
-│       └── dashboard.html
-├── static/
-│   ├── css/main.css
-│   ├── js/main.js
-│   └── vendor/
-│       ├── bootstrap/
-│       ├── bootstrap-icons/
-│       └── htmx/
-└── docs/
-    └── ARCHITECTURE.md
+```powershell
+.\.venv\Scripts\python.exe manage.py check --settings=config.settings.production
 ```
-
-

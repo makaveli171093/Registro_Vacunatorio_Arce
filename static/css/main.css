@@ -1,217 +1,98 @@
 /* ==========================================================================
-   SISTEMA DE REGISTRO DE VACUNACIÓN - ESTILOS PRINCIPALES
-   Diseño Desktop-First, compacto, de alta legibilidad para entorno clínico/LAN
+   SISTEMA DE REGISTRO DE VACUNACIÓN - ESTILOS COMPLEMENTARIOS
+   Capa de integración clínica y utilidades específicas
    ========================================================================== */
 
-:root {
-    --primary-color: #0d6efd;
-    --primary-dark: #0a58ca;
-    --primary-light: #e7f1ff;
-    --secondary-color: #495057;
-    --sidebar-bg: #1e293b;
-    --sidebar-text: #cbd5e1;
-    --sidebar-hover: #334155;
-    --sidebar-active: #2563eb;
-    --card-border: #e2e8f0;
-    --bg-light: #f8fafc;
-    --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+/* Efecto hover suave para enlaces de tablas */
+.hover-primary {
+    transition: color 0.15s ease;
 }
 
-body {
-    font-family: var(--font-family);
-    background-color: var(--bg-light);
-    color: #1e293b;
-    font-size: 0.9375rem;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
+.hover-primary:hover {
+    color: var(--color-primary) !important;
 }
 
-/* Layout General */
-.app-wrapper {
-    display: flex;
-    flex: 1;
-    width: 100%;
+/* Indicadores HTMX */
+.htmx-indicator {
+    display: none;
 }
 
-/* Sidebar */
-.app-sidebar {
-    width: 260px;
-    background-color: var(--sidebar-bg);
-    color: var(--sidebar-text);
-    min-height: calc(100vh - 56px);
-    display: flex;
-    flex-direction: column;
-    transition: all 0.2s ease-in-out;
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+    display: inline-block;
 }
 
-.app-sidebar .sidebar-heading {
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: #94a3b8;
-    padding: 0.75rem 1.25rem 0.25rem;
-    font-weight: 700;
-}
-
-.app-sidebar .nav-link {
-    color: var(--sidebar-text);
-    padding: 0.65rem 1.25rem;
-    font-size: 0.875rem;
-    font-weight: 500;
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    border-radius: 0;
-    transition: background-color 0.15s, color 0.15s;
-}
-
-.app-sidebar .nav-link:hover {
-    background-color: var(--sidebar-hover);
-    color: #ffffff;
-}
-
-.app-sidebar .nav-link.active {
-    background-color: var(--sidebar-active);
-    color: #ffffff;
-    font-weight: 600;
-}
-
-.app-sidebar .nav-link i {
-    font-size: 1.1rem;
-    width: 20px;
-    text-align: center;
-}
-
-/* Contenido Principal */
-.app-content {
-    flex: 1;
-    padding: 1.5rem 2rem;
-    background-color: var(--bg-light);
+/* Contenedor de autocompletado y dropdowns flotantes */
+.search-results-dropdown {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 1050;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-md);
+    max-height: 280px;
     overflow-y: auto;
 }
 
-/* Top Navbar */
-.app-navbar {
-    background-color: #ffffff;
-    border-bottom: 1px solid var(--card-border);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-    height: 56px;
-}
-
-.app-navbar .navbar-brand {
+/* Avatar de iniciales de paciente */
+.patient-avatar-badge {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary-dark);
     font-weight: 700;
-    font-size: 1.1rem;
-    color: #0f172a;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.user-badge {
-    background-color: #f1f5f9;
-    padding: 0.35rem 0.75rem;
-    border-radius: 20px;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: #334155;
+    font-size: 1.25rem;
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-}
-
-/* Tarjetas y Contenedores */
-.card-custom {
-    background: #ffffff;
-    border: 1px solid var(--card-border);
-    border-radius: 8px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-.card-custom:hover {
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
-}
-
-.card-custom .card-header {
-    background-color: #ffffff;
-    border-bottom: 1px solid var(--card-border);
-    font-weight: 600;
-    padding: 0.85rem 1.25rem;
-}
-
-/* Dashboard Action Cards */
-.module-card {
-    border-left: 4px solid var(--primary-color);
-    text-decoration: none;
-    color: inherit;
-    display: block;
-}
-
-.module-card:hover {
-    border-left-color: var(--primary-dark);
-    color: inherit;
-}
-
-.module-icon-box {
-    width: 48px;
-    height: 48px;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
     justify-content: center;
-    font-size: 1.5rem;
+    border: 2px solid var(--color-border-mint);
+    flex-shrink: 0;
 }
 
-/* Tablas Compactas para uso Clínico */
-.table-compact {
-    font-size: 0.875rem;
+/* Controles de Selección de Dosis (Registro Diario) */
+.dose-card-item {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background-color: var(--color-surface);
+    padding: 0.65rem 0.85rem;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    cursor: pointer;
 }
 
-.table-compact th,
-.table-compact td {
-    padding: 0.5rem 0.75rem;
-    vertical-align: middle;
+.dose-card-item:hover {
+    border-color: var(--color-primary);
+    background-color: var(--color-surface-soft);
 }
 
-.table-compact thead th {
-    background-color: #f8fafc;
-    border-bottom: 2px solid #cbd5e1;
-    font-weight: 600;
-    color: #475569;
-    text-transform: uppercase;
-    font-size: 0.75rem;
-    letter-spacing: 0.03em;
+.dose-card-item.selected {
+    border-color: var(--color-primary);
+    background-color: var(--color-primary-soft);
 }
 
-/* Mensajes / Alertas del sistema */
-.alert-messages-container {
-    margin-bottom: 1.25rem;
+.dose-card-item.registered {
+    background-color: var(--color-surface-mint);
+    border-color: var(--color-border-mint);
 }
 
-.alert-dismissible .btn-close {
-    padding: 0.75rem 1rem;
+/* Scrollbars Clínicos Delgados */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
 }
 
-/* Footer */
-.app-footer {
-    background-color: #ffffff;
-    border-top: 1px solid var(--card-border);
-    font-size: 0.8125rem;
-    color: #64748b;
-    padding: 0.75rem 1.5rem;
+::-webkit-scrollbar-track {
+    background: var(--color-background);
 }
 
-/* Login Page Styling */
-.login-container {
-    max-width: 420px;
-    width: 100%;
-    margin: 4rem auto;
+::-webkit-scrollbar-thumb {
+    background: var(--color-border);
+    border-radius: var(--radius-pill);
 }
 
-.login-card {
-    background: #ffffff;
-    border: 1px solid var(--card-border);
-    border-radius: 10px;
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -2px rgba(0, 0, 0, 0.04);
+::-webkit-scrollbar-thumb:hover {
+    background: var(--color-muted);
 }

@@ -1,0 +1,4 @@
+<option value="">Todas las dosis</option>
+{% for d in dosis_list %}
+<option value="{{ d.id }}">{{ d.nombre }} ({{ d.intervencion.codigo }} - {{ d.codigo }})</option>
+{% endfor %}

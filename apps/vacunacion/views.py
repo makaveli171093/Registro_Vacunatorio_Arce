@@ -59,7 +59,7 @@ class ConfiguracionDashboardView(ConfiguracionPermissionRequiredMixin, TemplateV
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        hoy = timezone.now().date()
+        hoy = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
         context['total_grupos'] = GrupoPoblacional.objects.count()
         context['total_versiones_activas'] = GrupoPoblacionalVersion.objects.filter(activo=True).count()
         context['total_intervenciones'] = Intervencion.objects.count()

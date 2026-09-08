@@ -1,0 +1,117 @@
+{% extends 'base.html' %}
+
+{% block title %}Gestión de Usuarios — Registro de Vacunación Arce{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+
+    <!-- CABECERA -->
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2 border-bottom pb-3">
+        <div>
+            <h2 class="page-title">
+                <i class="bi bi-people-fill text-primary"></i>Gestión Institucional de Usuarios
+            </h2>
+            <p class="page-subtitle">Administración de operadores, perfiles de acceso y control de auditoría institucional.</p>
+        </div>
+        <div>
+            <a href="{% url 'usuarios:crear' %}" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm fw-bold">
+                <i class="bi bi-person-plus-fill me-1"></i>Nuevo Usuario
+            </a>
+        </div>
+    </div>
+
+    <!-- TABLA DE USUARIOS -->
+    <div class="card card-institutional overflow-hidden">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="fw-bold">
+                <i class="bi bi-person-lines-fill me-1 text-primary"></i>Usuarios Registrados ({{ usuarios|length }})
+            </span>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="ps-3">Usuario</th>
+                            <th scope="col">Nombre Completo</th>
+                            <th scope="col">Correo Electrónico</th>
+                            <th scope="col" class="text-center">Perfil Operativo</th>
+                            <th scope="col" class="text-center">Estado</th>
+                            <th scope="col" class="text-end pe-3">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for u in usuarios %}
+                        <tr class="{% if not u.is_active %}table-light opacity-75{% endif %}">
+                            <td class="ps-3 fw-bold text-dark">
+                                <i class="bi bi-person-circle text-primary me-1"></i>{{ u.username }}
+                                {% if u.is_superuser %}
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1" style="font-size: 0.7rem;">Superuser</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ u.get_full_name|default:"—" }}</td>
+                            <td class="text-muted">{{ u.email|default:"—" }}</td>
+                            <td class="text-center">
+                                {% for g in u.groups.all %}
+                                    {% if g.name == 'Administrador' %}
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">{{ g.name }}</span>
+                                    {% elif g.name == 'Registrador' %}
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">{{ g.name }}</span>
+                                    {% elif g.name == 'Consulta y Reportes' %}
+                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2 py-1">{{ g.name }}</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary-subtle text-secondary border px-2 py-1">{{ g.name }}</span>
+                                    {% endif %}
+                                {% empty %}
+                                    <span class="badge bg-light text-muted border">Sin perfil asignado</span>
+                                {% endfor %}
+                            </td>
+                            <td class="text-center">
+                                {% if u.is_active %}
+                                <span class="badge bg-success text-white px-2 py-1"><i class="bi bi-check-circle me-1"></i>Activo</span>
+                                {% else %}
+                                <span class="badge bg-secondary text-white px-2 py-1"><i class="bi bi-dash-circle me-1"></i>Inactivo</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end pe-3 text-nowrap">
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{% url 'usuarios:editar' u.pk %}" class="btn btn-outline-primary" title="Editar usuario">
+                                        <i class="bi bi-pencil-square"></i>
+                                    </a>
+                                    <a href="{% url 'usuarios:cambiar_password' u.pk %}" class="btn btn-outline-secondary" title="Cambiar contraseña">
+                                        <i class="bi bi-key"></i>
+                                    </a>
+                                    <form method="post" action="{% url 'usuarios:toggle_activo' u.pk %}" class="d-inline"
+                                          onsubmit="return confirm('¿Está seguro de {% if u.is_active %}desactivar{% else %}activar{% endif %} al usuario {{ u.username }}?');">
+                                        {% csrf_token %}
+                                        {% if u.is_active %}
+                                        <button type="submit" class="btn btn-outline-danger" title="Desactivar usuario" {% if u.pk == request.user.pk %}disabled{% endif %}>
+                                            <i class="bi bi-person-x"></i>
+                                        </button>
+                                        {% else %}
+                                        <button type="submit" class="btn btn-outline-success" title="Activar usuario">
+                                            <i class="bi bi-person-check"></i>
+                                        </button>
+                                        {% endif %}
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-5">
+                                <div class="empty-state-icon mx-auto mb-2">
+                                    <i class="bi bi-people"></i>
+                                </div>
+                                <div class="fw-semibold text-dark">No hay usuarios registrados</div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

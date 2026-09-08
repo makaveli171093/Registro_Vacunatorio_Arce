@@ -1,0 +1,56 @@
+<div id="panel-historial-paciente">
+    <!-- FICHA DEMOGRÁFICA DEL PACIENTE -->
+    <div class="card card-institutional mb-4 overflow-hidden">
+        <div class="card-header bg-primary text-white py-3 px-3 px-md-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="d-flex align-items-center">
+                <div class="patient-avatar-badge me-3" style="background-color: rgba(255,255,255,0.2); color: #ffffff; border-color: rgba(255,255,255,0.4);">
+                    {{ paciente.nombres|slice:":1" }}{{ paciente.primer_apellido|slice:":1" }}
+                </div>
+                <div>
+                    <h4 class="fw-bold mb-0 text-white">{{ paciente.nombre_completo }}</h4>
+                    <span class="small opacity-75">Ficha de Vacunación del Paciente</span>
+                </div>
+            </div>
+            <button type="button"
+                    class="btn btn-sm btn-light rounded-pill px-3 fw-semibold text-primary shadow-sm"
+                    onclick="deseleccionarPacienteHistorial()">
+                <i class="bi bi-search me-1"></i>Buscar otro paciente
+            </button>
+        </div>
+
+        <div class="card-body bg-white p-3 p-md-4">
+            <div class="row g-3 small">
+                <div class="col-md-2 col-sm-4 col-6">
+                    <span class="text-uppercase-label d-block">C.I.:</span>
+                    <strong class="text-dark fs-6">
+                        {% if paciente.ci %}{{ paciente.ci }}{% else %}—{% endif %}
+                    </strong>
+                </div>
+                <div class="col-md-2 col-sm-4 col-6">
+                    <span class="text-uppercase-label d-block">F. Nacimiento:</span>
+                    <strong class="text-dark fs-6">{{ paciente.fecha_nacimiento|date:'d/m/Y' }}</strong>
+                </div>
+                <div class="col-md-3 col-sm-4 col-6">
+                    <span class="text-uppercase-label d-block">Edad Actual:</span>
+                    <strong class="text-primary fs-6">{{ paciente.edad_actual }}</strong>
+                </div>
+                <div class="col-md-2 col-sm-4 col-6">
+                    <span class="text-uppercase-label d-block">Sexo:</span>
+                    <strong class="text-dark fs-6">{{ paciente.get_sexo_display }}</strong>
+                </div>
+                <div class="col-md-3 col-sm-4 col-12">
+                    <span class="text-uppercase-label d-block">Celular:</span>
+                    <strong class="text-dark fs-6">
+                        {% if paciente.celular %}{{ paciente.celular }}{% else %}—{% endif %}
+                    </strong>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SECCIÓN DE FILTROS -->
+    {% include 'vacunacion/historial/_filtros.html' %}
+
+    <!-- LISTA CRONOLÓGICA DE VACUNACIONES -->
+    {% include 'vacunacion/historial/_lista_historial.html' %}
+</div>

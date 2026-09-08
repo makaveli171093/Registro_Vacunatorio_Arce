@@ -1,0 +1,89 @@
+<div class="modal-header bg-light border-bottom">
+    <h5 class="modal-title fw-bold text-dark">
+        <i class="bi bi-pencil-square text-primary me-2"></i>Editar Aplicación
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+</div>
+
+<form hx-post="{% url 'vacunacion:registro_editar_aplicacion' aplicacion.pk %}"
+      hx-target="#modal-editar-aplicacion-content"
+      hx-indicator="#editar-app-spinner"
+      hx-disabled-elt="#btn-guardar-edicion"
+      id="form-editar-aplicacion">
+    {% csrf_token %}
+
+    <div class="modal-body p-4">
+        {% if error_mensaje %}
+        <div class="alert alert-danger d-flex align-items-center py-2 px-3 mb-3 small" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+            <div>{{ error_mensaje }}</div>
+        </div>
+        {% endif %}
+
+        {% if form.non_field_errors %}
+        <div class="alert alert-danger py-2 px-3 mb-3 small">
+            {{ form.non_field_errors }}
+        </div>
+        {% endif %}
+
+        <!-- RESUMEN INFORMATIVO DE CONTEXTO (SOLO LECTURA) -->
+        <div class="card bg-light border-0 p-3 mb-3">
+            <div class="row g-2 small">
+                <div class="col-sm-6">
+                    <span class="text-muted d-block">Paciente:</span>
+                    <strong class="text-dark">{{ aplicacion.atencion.paciente.nombre_completo }}</strong>
+                    <div class="text-muted">
+                        {% if aplicacion.atencion.paciente.ci %}CI: {{ aplicacion.atencion.paciente.ci }} · {% endif %}
+                        Edad: <strong>{{ aplicacion.atencion.edad_paciente }}</strong>
+                    </div>
+                </div>
+                <div class="col-sm-6 text-sm-end">
+                    <span class="text-muted d-block">Fecha de Atención:</span>
+                    <strong class="text-primary">{{ aplicacion.atencion.fecha_atencion|date:'d/m/Y' }}</strong>
+                </div>
+            </div>
+            <div class="mt-2 pt-2 border-top small">
+                <span class="text-muted d-block mb-1">Registro actual:</span>
+                <span class="badge bg-secondary text-white py-1 px-2">
+                    <i class="bi bi-shield-shaded me-1"></i>
+                    {{ aplicacion.dosis.intervencion.nombre }} — {{ aplicacion.dosis.nombre }}
+                    ({{ aplicacion.esquema_programatico.grupo_version.grupo_poblacional.nombre }})
+                </span>
+            </div>
+        </div>
+
+        <!-- FORMULARIO DE CORRECCIÓN -->
+        <div class="mb-3">
+            <label for="{{ form.esquema_programatico.id_for_label }}" class="form-label small fw-semibold text-secondary">
+                Cambiar a intervención / dosis: <span class="text-danger">*</span>
+            </label>
+            {{ form.esquema_programatico }}
+            {% if form.esquema_programatico.errors %}
+                <div class="text-danger small mt-1">{{ form.esquema_programatico.errors }}</div>
+            {% endif %}
+            <div class="form-text small text-muted">
+                Se muestran únicamente esquemas compatibles con la edad del paciente en la fecha actual.
+            </div>
+        </div>
+
+        <div class="mb-2">
+            <label for="{{ form.observaciones.id_for_label }}" class="form-label small fw-semibold text-secondary">
+                Observaciones específicas (opcional):
+            </label>
+            {{ form.observaciones }}
+            {% if form.observaciones.errors %}
+                <div class="text-danger small mt-1">{{ form.observaciones.errors }}</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="modal-footer border-top bg-light d-flex justify-content-between">
+        <button type="button" class="btn btn-light border btn-sm px-3 rounded-pill" data-bs-dismiss="modal">
+            Cancelar
+        </button>
+        <button type="submit" id="btn-guardar-edicion" class="btn btn-primary btn-sm px-4 fw-bold rounded-pill shadow-sm">
+            <span id="editar-app-spinner" class="spinner-border spinner-border-sm me-1 htmx-indicator" role="status"></span>
+            <i class="bi bi-check-circle-fill me-1"></i>Guardar Cambios
+        </button>
+    </div>
+</form>

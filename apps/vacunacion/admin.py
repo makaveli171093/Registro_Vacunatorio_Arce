@@ -89,8 +89,17 @@ class AplicacionIntervencionInline(admin.TabularInline):
     model = AplicacionIntervencion
     extra = 0
     fields = ('esquema_programatico', 'dosis', 'registrado_por', 'observaciones', 'created_at')
-    readonly_fields = ('created_at',)
+    readonly_fields = ('esquema_programatico', 'dosis', 'registrado_por', 'observaciones', 'created_at')
     ordering = ('esquema_programatico__orden',)
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(AtencionVacunacion)
@@ -106,7 +115,16 @@ class AtencionVacunacionAdmin(admin.ModelAdmin):
     )
     ordering = ('-fecha_atencion', '-created_at')
     inlines = [AplicacionIntervencionInline]
-    readonly_fields = ('created_at', 'updated_at')
+    readonly_fields = ('paciente', 'fecha_atencion', 'observaciones', 'creada_por', 'created_at', 'updated_at')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     @admin.display(description="Edad en Atención")
     def get_edad_paciente(self, obj):
@@ -136,7 +154,16 @@ class AplicacionIntervencionAdmin(admin.ModelAdmin):
         'dosis__intervencion__nombre'
     )
     ordering = ('-atencion__fecha_atencion', 'esquema_programatico__orden')
-    readonly_fields = ('created_at', 'updated_at')
+    readonly_fields = ('atencion', 'esquema_programatico', 'dosis', 'registrado_por', 'observaciones', 'created_at', 'updated_at')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     @admin.display(description="Paciente", ordering="atencion__paciente__primer_apellido")
     def get_paciente(self, obj):

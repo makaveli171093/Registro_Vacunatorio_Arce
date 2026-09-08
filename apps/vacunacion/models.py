@@ -240,7 +240,7 @@ class GrupoPoblacionalVersionQuerySet(models.QuerySet):
         Usado para la captura normal de registros actuales.
         """
         if fecha is None:
-            fecha = timezone.now().date()
+            fecha = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
         return self.filter(
             activo=True,
             grupo_poblacional__activo=True,
@@ -255,7 +255,7 @@ class GrupoPoblacionalVersionQuerySet(models.QuerySet):
         Usado para reconstrucción normativa, auditoría, reportes históricos y futura captura atrasada.
         """
         if fecha is None:
-            fecha = timezone.now().date()
+            fecha = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
         return self.filter(
             vigente_desde__lte=fecha
         ).filter(
@@ -365,7 +365,7 @@ class GrupoPoblacionalVersion(TimeStampedModel):
     def estado_vigencia(self):
         if not self.activo or not self.grupo_poblacional.activo:
             return "INACTIVO"
-        hoy = timezone.now().date()
+        hoy = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
         if self.vigente_desde > hoy:
             return "PROGRAMADO"
         if self.vigente_hasta is not None and self.vigente_hasta < hoy:
@@ -391,7 +391,7 @@ class EsquemaProgramaticoQuerySet(models.QuerySet):
         2. Vigencia temporal inclusiva: vigente_desde <= fecha <= (vigente_hasta o infinito).
         """
         if fecha is None:
-            fecha = timezone.now().date()
+            fecha = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
         return self.filter(
             activo=True,
             grupo_version__activo=True,
@@ -510,7 +510,7 @@ class EsquemaProgramatico(TimeStampedModel):
     def estado_vigencia(self):
         if not self.activo or not self.grupo_version.activo or not self.grupo_poblacional.activo:
             return "INACTIVO"
-        hoy = timezone.now().date()
+        hoy = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
         if self.vigente_desde > hoy:
             return "PROGRAMADO"
         if self.vigente_hasta and self.vigente_hasta < hoy:

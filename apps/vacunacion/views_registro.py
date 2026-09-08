@@ -9,15 +9,15 @@ from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 
 from apps.pacientes.models import Paciente
-from .models import AtencionVacunacion, EsquemaProgramatico
-from .forms_registro import RapidoPacienteForm, GuardarAtencionForm
+from .models import AtencionVacunacion, AplicacionIntervencion, EsquemaProgramatico
+from .forms_registro import RapidoPacienteForm, GuardarAtencionForm, EditarAplicacionForm
 from .selectors import (
     obtener_atenciones_del_dia,
     obtener_aplicaciones_atencion,
     obtener_catalogo_disponible_para_paciente,
     obtener_proxima_fecha_vigencia,
 )
-from .services import registrar_atencion_vacunacion
+from .services import registrar_atencion_vacunacion, editar_aplicacion_intervencion, quitar_aplicacion_intervencion
 
 
 def _parse_fecha(fecha_str: str | None) -> date:
@@ -44,6 +44,7 @@ class RegistroDiarioView(LoginRequiredMixin, PermissionRequiredMixin, View):
 
         atenciones_dia = obtener_atenciones_del_dia(fecha_atencion)
         proxima_vigencia = obtener_proxima_fecha_vigencia(fecha_atencion)
+        form_nuevo_paciente = RapidoPacienteForm()
 
         context = {
             'title': 'Registro Diario de Vacunación',
@@ -52,6 +53,8 @@ class RegistroDiarioView(LoginRequiredMixin, PermissionRequiredMixin, View):
             'atenciones_dia': atenciones_dia,
             'proxima_vigencia': proxima_vigencia,
             'can_add_paciente': request.user.has_perm('pacientes.add_paciente'),
+            'form': form_nuevo_paciente,
+            'form_nuevo_paciente': form_nuevo_paciente,
         }
         return render(request, self.template_name, context)
 
@@ -59,6 +62,7 @@ class RegistroDiarioView(LoginRequiredMixin, PermissionRequiredMixin, View):
 class BuscarPacientesView(LoginRequiredMixin, View):
     """
     Endpoint HTMX para búsqueda dinámica de pacientes con coincidencia parcial.
+    Muestra únicamente pacientes activos para la captura operativa del día.
     """
     template_name = 'vacunacion/registro/_resultados_busqueda.html'
 
@@ -72,7 +76,8 @@ class BuscarPacientesView(LoginRequiredMixin, View):
                 Q(nombres__icontains=q) |
                 Q(primer_apellido__icontains=q) |
                 Q(segundo_apellido__icontains=q) |
-                Q(celular__icontains=q)
+                Q(celular__icontains=q),
+                activo=True
             ).order_by('primer_apellido', 'segundo_apellido', 'nombres')[:8]
 
         context = {
@@ -101,6 +106,14 @@ class PacientePanelHTMXView(LoginRequiredMixin, View):
             })
 
         paciente = get_object_or_404(Paciente, pk=paciente_id)
+        if not paciente.activo:
+            return render(request, self.template_name, {
+                'paciente': paciente,
+                'fecha_atencion': fecha_atencion,
+                'error_mensaje': f"El paciente {paciente.nombre_completo} se encuentra inactivo y no puede recibir nuevas aplicaciones.",
+                'can_add_atencion': False,
+            })
+
         catalogo_data = obtener_catalogo_disponible_para_paciente(paciente, fecha_atencion)
 
         context = {
@@ -137,9 +150,13 @@ class CrearPacienteModalView(LoginRequiredMixin, View):
             return render(request, self.template_modal, {
                 'form': form,
                 'fecha_atencion': fecha_atencion
-            }, status=422)
+            })
 
-        paciente = form.save()
+        paciente = form.save(commit=False)
+        paciente.creado_por = request.user
+        paciente.modificado_por = request.user
+        paciente.activo = True
+        paciente.save()
         catalogo_data = obtener_catalogo_disponible_para_paciente(paciente, fecha_atencion)
 
         context = {
@@ -150,6 +167,7 @@ class CrearPacienteModalView(LoginRequiredMixin, View):
         }
         response = render(request, self.template_panel, context)
         response['HX-Trigger'] = json.dumps({'pacienteCreado': {'paciente_id': paciente.id}})
+        response['HX-Retarget'] = '#panel-trabajo'
         return response
 
 
@@ -242,7 +260,8 @@ class AtencionesDiaHTMXView(LoginRequiredMixin, View):
 
 class DetalleAtencionModalView(LoginRequiredMixin, View):
     """
-    Modal de solo lectura para auditar y consultar el detalle de aplicaciones de una atención.
+    Modal para consultar y auditar el detalle de aplicaciones de una atención,
+    permitiendo la edición de aplicaciones del día actual a usuarios autorizados.
     """
     template_name = 'vacunacion/registro/_modal_detalle_atencion.html'
 
@@ -252,8 +271,236 @@ class DetalleAtencionModalView(LoginRequiredMixin, View):
             pk=pk
         )
         aplicaciones = obtener_aplicaciones_atencion(atencion)
+        hoy = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
         context = {
             'atencion': atencion,
             'aplicaciones': aplicaciones,
+            'hoy': hoy,
+            'es_hoy': (atencion.fecha_atencion == hoy),
+            'can_change_aplicacion': request.user.has_perm('vacunacion.change_aplicacionintervencion'),
+            'can_delete_aplicacion': request.user.has_perm('vacunacion.delete_aplicacionintervencion'),
         }
         return render(request, self.template_name, context)
+
+
+class EditarAplicacionModalView(LoginRequiredMixin, View):
+    """
+    Endpoint modal HTMX para la edición o corrección simple de una aplicación de vacunación
+    registrada durante la jornada del día actual.
+    """
+    template_modal = 'vacunacion/registro/_modal_editar_aplicacion.html'
+    template_detalle = 'vacunacion/registro/_modal_detalle_atencion.html'
+
+    def get(self, request, pk):
+        if not request.user.has_perm('vacunacion.change_aplicacionintervencion'):
+            raise PermissionDenied("No tiene permisos para modificar aplicaciones de vacunación.")
+
+        aplicacion = get_object_or_404(
+            AplicacionIntervencion.objects.select_related(
+                'atencion',
+                'atencion__paciente',
+                'esquema_programatico',
+                'dosis',
+                'dosis__intervencion',
+                'esquema_programatico__grupo_version__grupo_poblacional'
+            ),
+            pk=pk
+        )
+
+        hoy = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
+        if aplicacion.atencion.fecha_atencion != hoy:
+            raise PermissionDenied("Este registro pertenece a una fecha anterior y ya no puede modificarse.")
+
+        form = EditarAplicacionForm(
+            aplicacion_actual=aplicacion,
+            initial={
+                'esquema_programatico': aplicacion.esquema_programatico_id,
+                'observaciones': aplicacion.observaciones
+            }
+        )
+
+        context = {
+            'aplicacion': aplicacion,
+            'form': form,
+            'hoy': hoy,
+        }
+        return render(request, self.template_modal, context)
+
+    def post(self, request, pk):
+        if not request.user.has_perm('vacunacion.change_aplicacionintervencion'):
+            raise PermissionDenied("No tiene permisos para modificar aplicaciones de vacunación.")
+
+        aplicacion = get_object_or_404(
+            AplicacionIntervencion.objects.select_related(
+                'atencion',
+                'atencion__paciente',
+                'esquema_programatico',
+                'dosis',
+                'dosis__intervencion',
+                'esquema_programatico__grupo_version__grupo_poblacional'
+            ),
+            pk=pk
+        )
+
+        hoy = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
+        if aplicacion.atencion.fecha_atencion != hoy:
+            raise PermissionDenied("Este registro pertenece a una fecha anterior y ya no puede modificarse.")
+
+        form = EditarAplicacionForm(request.POST, aplicacion_actual=aplicacion)
+
+        if not form.is_valid():
+            context = {
+                'aplicacion': aplicacion,
+                'form': form,
+                'hoy': hoy,
+            }
+            return render(request, self.template_modal, context, status=422)
+
+        nuevo_esquema = form.cleaned_data['esquema_programatico']
+        observaciones = form.cleaned_data['observaciones']
+
+        try:
+            editar_aplicacion_intervencion(
+                aplicacion=aplicacion,
+                nuevo_esquema=nuevo_esquema,
+                observaciones=observaciones
+            )
+        except ValidationError as e:
+            msg = e.message if hasattr(e, 'message') else str(e)
+            if hasattr(e, 'messages') and e.messages:
+                msg = " ".join(e.messages)
+            form.add_error(None, msg)
+            context = {
+                'aplicacion': aplicacion,
+                'form': form,
+                'error_mensaje': msg,
+                'hoy': hoy,
+            }
+            return render(request, self.template_modal, context, status=422)
+
+        # Al completar con éxito, refrescar el modal de detalle con el estado actualizado
+        atencion = aplicacion.atencion
+        aplicaciones = obtener_aplicaciones_atencion(atencion)
+        context = {
+            'atencion': atencion,
+            'aplicaciones': aplicaciones,
+            'hoy': hoy,
+            'es_hoy': True,
+            'can_change_aplicacion': True,
+            'can_delete_aplicacion': request.user.has_perm('vacunacion.delete_aplicacionintervencion'),
+            'exito_mensaje': "Registro actualizado correctamente.",
+        }
+        response = render(request, self.template_detalle, context)
+        # Emitir triggers HTMX para refrescar la tabla del día y el panel del paciente si está seleccionado
+        trigger_payload = {
+            'atencionGuardada': True,
+            'aplicacionEditada': {
+                'paciente_id': atencion.paciente_id,
+                'mensaje': "Registro actualizado correctamente."
+            }
+        }
+        response['HX-Trigger'] = json.dumps(trigger_payload)
+        return response
+
+
+class QuitarAplicacionModalView(LoginRequiredMixin, View):
+    """
+    Endpoint modal HTMX para quitar (eliminar físicamente) una aplicación de vacunación
+    registrada por error durante la jornada del día actual.
+    """
+    template_modal = 'vacunacion/registro/_modal_quitar_aplicacion.html'
+    template_detalle = 'vacunacion/registro/_modal_detalle_atencion.html'
+
+    def get(self, request, pk):
+        if not request.user.has_perm('vacunacion.delete_aplicacionintervencion'):
+            raise PermissionDenied("No tiene permisos para quitar aplicaciones de vacunación.")
+
+        aplicacion = get_object_or_404(
+            AplicacionIntervencion.objects.select_related(
+                'atencion',
+                'atencion__paciente',
+                'esquema_programatico',
+                'dosis',
+                'dosis__intervencion',
+                'esquema_programatico__grupo_version__grupo_poblacional'
+            ),
+            pk=pk
+        )
+
+        hoy = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
+        if aplicacion.atencion.fecha_atencion != hoy:
+            raise PermissionDenied("Este registro pertenece a una fecha anterior y ya no puede modificarse.")
+
+        context = {
+            'aplicacion': aplicacion,
+            'hoy': hoy,
+        }
+        return render(request, self.template_modal, context)
+
+    def post(self, request, pk):
+        if not request.user.has_perm('vacunacion.delete_aplicacionintervencion'):
+            raise PermissionDenied("No tiene permisos para quitar aplicaciones de vacunación.")
+
+        aplicacion = get_object_or_404(
+            AplicacionIntervencion.objects.select_related(
+                'atencion',
+                'atencion__paciente',
+                'dosis',
+                'dosis__intervencion'
+            ),
+            pk=pk
+        )
+
+        hoy = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
+        if aplicacion.atencion.fecha_atencion != hoy:
+            raise PermissionDenied("Este registro pertenece a una fecha anterior y ya no puede modificarse.")
+
+        paciente_id = aplicacion.atencion.paciente_id
+        atencion_id = aplicacion.atencion_id
+
+        try:
+            atencion_restante, atencion_eliminada = quitar_aplicacion_intervencion(aplicacion)
+        except ValidationError as e:
+            msg = e.message if hasattr(e, 'message') else str(e)
+            if hasattr(e, 'messages') and e.messages:
+                msg = " ".join(e.messages)
+            context = {
+                'aplicacion': aplicacion,
+                'error_mensaje': msg,
+                'hoy': hoy,
+            }
+            return render(request, self.template_modal, context, status=422)
+
+        # Triggers HTMX para refrescar la interfaz reactiva
+        triggers = {
+            'atencionGuardada': True,
+            'aplicacionQuitada': {
+                'paciente_id': paciente_id,
+                'atencion_id': atencion_id,
+                'atencion_eliminada': atencion_eliminada,
+                'mensaje': "Aplicación quitada correctamente."
+            }
+        }
+
+        if atencion_eliminada or not atencion_restante:
+            # La atención no tiene más aplicaciones y fue eliminada: respuesta con mensaje de cierre
+            response = HttpResponse("<div class='p-4 text-center text-muted'><i class='bi bi-info-circle me-1'></i>Atención eliminada por no contener aplicaciones registradas.</div>")
+            response['HX-Trigger'] = json.dumps(triggers)
+            return response
+
+        # Si aún quedan aplicaciones, renderizar el modal de detalle actualizado
+        aplicaciones = obtener_aplicaciones_atencion(atencion_restante)
+        context = {
+            'atencion': atencion_restante,
+            'aplicaciones': aplicaciones,
+            'hoy': hoy,
+            'es_hoy': True,
+            'can_change_aplicacion': request.user.has_perm('vacunacion.change_aplicacionintervencion'),
+            'can_delete_aplicacion': True,
+            'exito_mensaje': "Aplicación quitada correctamente."
+        }
+        response = render(request, self.template_detalle, context)
+        response['HX-Trigger'] = json.dumps(triggers)
+        return response
+
+

@@ -6,6 +6,13 @@
 </div>
 
 <div class="modal-body p-4">
+    {% if exito_mensaje %}
+    <div class="alert alert-success d-flex align-items-center py-2 px-3 mb-3 small" role="alert">
+        <i class="bi bi-check-circle-fill me-2 fs-5"></i>
+        <div>{{ exito_mensaje }}</div>
+    </div>
+    {% endif %}
+
     <!-- RESUMEN DE LA CABECERA DE ATENCIÓN -->
     <div class="card bg-light border-0 p-3 mb-3">
         <div class="row g-2">
@@ -43,7 +50,8 @@
                     <th scope="col">Intervención / Dosis</th>
                     <th scope="col">Grupo Normativo</th>
                     <th scope="col">Registrado por</th>
-                    <th scope="col">Hora registro</th>
+                    <th scope="col">Hora de registro</th>
+                    <th scope="col" class="text-end pe-3">Acción</th>
                 </tr>
             </thead>
             <tbody>
@@ -52,6 +60,11 @@
                     <td>
                         <strong class="text-dark">{{ app.dosis.intervencion.nombre }}</strong>
                         <div class="text-muted small">{{ app.dosis.nombre }} ({{ app.dosis.codigo }})</div>
+                        {% if app.observaciones %}
+                        <div class="text-muted small fst-italic mt-1">
+                            <i class="bi bi-chat-text me-1"></i>{{ app.observaciones }}
+                        </div>
+                        {% endif %}
                     </td>
                     <td>
                         <span class="badge bg-light text-dark border">
@@ -66,10 +79,42 @@
                             <i class="bi bi-clock me-1 text-muted"></i>{{ app.created_at|date:'H:i:s' }}
                         </span>
                     </td>
+                    <td class="text-end pe-3">
+                        {% if es_hoy %}
+                            {% if can_change_aplicacion or can_delete_aplicacion %}
+                            <div class="btn-group btn-group-sm">
+                                {% if can_change_aplicacion %}
+                                <button type="button"
+                                        class="btn btn-outline-primary py-0 px-2 rounded-pill small me-1"
+                                        hx-get="{% url 'vacunacion:registro_editar_aplicacion' app.pk %}"
+                                        hx-target="#modal-editar-aplicacion-content"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#modalEditarAplicacion"
+                                        title="Editar intervención o dosis de esta aplicación">
+                                    <i class="bi bi-pencil-square me-1"></i>Editar
+                                </button>
+                                {% endif %}
+                                {% if can_delete_aplicacion %}
+                                <button type="button"
+                                        class="btn btn-outline-danger py-0 px-2 rounded-pill small"
+                                        hx-get="{% url 'vacunacion:registro_quitar_aplicacion' app.pk %}"
+                                        hx-target="#modal-quitar-aplicacion-content"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#modalQuitarAplicacion"
+                                        title="Quitar esta aplicación del registro de hoy">
+                                    <i class="bi bi-trash3 me-1"></i>Quitar
+                                </button>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        {% else %}
+                            <span class="badge bg-light text-muted border small">Registro cerrado</span>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="4" class="text-center py-3 text-muted">
+                    <td colspan="5" class="text-center py-3 text-muted">
                         No hay aplicaciones registradas para esta atención.
                     </td>
                 </tr>

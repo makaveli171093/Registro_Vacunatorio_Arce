@@ -2,6 +2,7 @@ import calendar
 from dataclasses import dataclass
 from datetime import date
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 
 @dataclass(frozen=True)
@@ -44,7 +45,7 @@ def calcular_edad_en(fecha_nacimiento: date, fecha_referencia: date = None) -> E
     Lanza ValidationError si la fecha de referencia es anterior al nacimiento.
     """
     if fecha_referencia is None:
-        fecha_referencia = date.today()
+        fecha_referencia = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
 
     if fecha_referencia < fecha_nacimiento:
         raise ValidationError(
@@ -84,3 +85,160 @@ def calcular_edad_en(fecha_nacimiento: date, fecha_referencia: date = None) -> E
         dias=dias,
         total_dias=total_dias
     )
+
+
+# ==============================================================================
+# SERVICIOS DE GESTIÓN Y CICLO DE VIDA DE PACIENTES
+# ==============================================================================
+
+from django.db import transaction
+from django.utils import timezone
+from django.db.models import ProtectedError
+
+
+@transaction.atomic
+def crear_paciente(
+    nombres: str,
+    primer_apellido: str,
+    fecha_nacimiento: date,
+    sexo: str,
+    segundo_apellido: str = None,
+    ci: str = None,
+    celular: str = None,
+    usuario=None
+):
+    """
+    Crea y valida un nuevo paciente con trazabilidad de autoría.
+    """
+    from .models import Paciente
+
+    ci_limpio = ci.strip() if ci and ci.strip() else None
+    seg_limpio = segundo_apellido.strip() if segundo_apellido and segundo_apellido.strip() else None
+    cel_limpio = celular.strip() if celular and celular.strip() else None
+
+    if ci_limpio and Paciente.objects.filter(ci=ci_limpio).exists():
+        raise ValidationError({'ci': f"Ya existe un paciente registrado con la C.I. '{ci_limpio}'."})
+
+    paciente = Paciente(
+        nombres=nombres.strip() if nombres else '',
+        primer_apellido=primer_apellido.strip() if primer_apellido else '',
+        segundo_apellido=seg_limpio,
+        ci=ci_limpio,
+        fecha_nacimiento=fecha_nacimiento,
+        sexo=sexo,
+        celular=cel_limpio,
+        activo=True,
+        creado_por=usuario,
+        modificado_por=usuario
+    )
+    paciente.full_clean()
+    paciente.save()
+    return paciente
+
+
+@transaction.atomic
+def editar_paciente(
+    paciente,
+    nombres: str,
+    primer_apellido: str,
+    fecha_nacimiento: date,
+    sexo: str,
+    segundo_apellido: str = None,
+    ci: str = None,
+    celular: str = None,
+    usuario=None
+):
+    """
+    Modifica los datos de un paciente existente de forma atómica y segura,
+    sin alterar sus identificadores ni su historial clínico previo.
+    """
+    from .models import Paciente
+
+    paciente_bloqueado = Paciente.objects.select_for_update().get(pk=paciente.pk)
+
+    ci_limpio = ci.strip() if ci and ci.strip() else None
+    seg_limpio = segundo_apellido.strip() if segundo_apellido and segundo_apellido.strip() else None
+    cel_limpio = celular.strip() if celular and celular.strip() else None
+
+    if ci_limpio and Paciente.objects.filter(ci=ci_limpio).exclude(pk=paciente_bloqueado.pk).exists():
+        raise ValidationError({'ci': f"Ya existe otro paciente registrado con la C.I. '{ci_limpio}'."})
+
+    paciente_bloqueado.nombres = nombres.strip() if nombres else ''
+    paciente_bloqueado.primer_apellido = primer_apellido.strip() if primer_apellido else ''
+    paciente_bloqueado.segundo_apellido = seg_limpio
+    paciente_bloqueado.ci = ci_limpio
+    paciente_bloqueado.fecha_nacimiento = fecha_nacimiento
+    paciente_bloqueado.sexo = sexo
+    paciente_bloqueado.celular = cel_limpio
+    paciente_bloqueado.modificado_por = usuario
+
+    paciente_bloqueado.full_clean()
+    paciente_bloqueado.save()
+    return paciente_bloqueado
+
+
+@transaction.atomic
+def eliminar_paciente(paciente, usuario=None) -> tuple[bool, str]:
+    """
+    Elimina físicamente un paciente ÚNICAMENTE si no tiene ninguna información clínica o transaccional.
+    Si posee atenciones o registros históricos, cancela la eliminación y lanza ValidationError.
+    """
+    from .models import Paciente
+
+    paciente_bloqueado = Paciente.objects.select_for_update().get(pk=paciente.pk)
+
+    if paciente_bloqueado.atenciones.exists():
+        raise ValidationError(
+            f"El paciente '{paciente_bloqueado.nombre_completo}' tiene {paciente_bloqueado.total_atenciones} "
+            f"atención(es) de vacunación registrada(s) y no puede ser eliminado permanentemente. "
+            f"En su lugar, debe ser desactivado conservando su historial."
+        )
+
+    nombre = paciente_bloqueado.nombre_completo
+    try:
+        paciente_bloqueado.delete()
+        return True, f"Paciente {nombre} eliminado permanentemente del sistema."
+    except ProtectedError:
+        raise ValidationError(
+            f"No es posible eliminar al paciente '{nombre}' debido a registros protegidos asociados."
+        )
+
+
+@transaction.atomic
+def desactivar_paciente(paciente, usuario=None):
+    """
+    Desactiva a un paciente (soft delete), excluyéndolo de nuevas atenciones y búsquedas operativas,
+    pero conservando intacto todo su historial clínico previo.
+    """
+    from .models import Paciente
+
+    paciente_bloqueado = Paciente.objects.select_for_update().get(pk=paciente.pk)
+    paciente_bloqueado.activo = False
+    paciente_bloqueado.desactivado_por = usuario
+    paciente_bloqueado.desactivado_el = timezone.now()
+    paciente_bloqueado.save(update_fields=['activo', 'desactivado_por', 'desactivado_el', 'updated_at'])
+    if hasattr(paciente, 'activo'):
+        paciente.activo = False
+        paciente.desactivado_por = usuario
+        paciente.desactivado_el = paciente_bloqueado.desactivado_el
+    return paciente_bloqueado
+
+
+@transaction.atomic
+def reactivar_paciente(paciente, usuario=None):
+    """
+    Reactiva a un paciente inactivo, volviendo a permitir su búsqueda y atención operativa
+    conservando su mismo identificador y registros históricos.
+    """
+    from .models import Paciente
+
+    paciente_bloqueado = Paciente.objects.select_for_update().get(pk=paciente.pk)
+    paciente_bloqueado.activo = True
+    paciente_bloqueado.reactivado_por = usuario
+    paciente_bloqueado.reactivado_el = timezone.now()
+    paciente_bloqueado.save(update_fields=['activo', 'reactivado_por', 'reactivado_el', 'updated_at'])
+    if hasattr(paciente, 'activo'):
+        paciente.activo = True
+        paciente.reactivado_por = usuario
+        paciente.reactivado_el = paciente_bloqueado.reactivado_el
+    return paciente_bloqueado

@@ -1,0 +1,121 @@
+{% extends 'base.html' %}
+
+{% block title %}Nuevo Usuario — Registro de Vacunación Arce{% endblock %}
+
+{% block content %}
+<div class="container py-3" style="max-width: 720px;">
+
+    <!-- CABECERA -->
+    <div class="d-flex justify-content-between align-items-center mb-4 border-bottom pb-3">
+        <div>
+            <h2 class="page-title mb-0">
+                <i class="bi bi-person-plus-fill text-primary"></i>Nuevo Usuario Institucional
+            </h2>
+            <p class="page-subtitle">Complete los datos para registrar un nuevo operador en el sistema.</p>
+        </div>
+        <a href="{% url 'usuarios:lista' %}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+            <i class="bi bi-arrow-left me-1"></i>Volver al listado
+        </a>
+    </div>
+
+    <!-- FORMULARIO -->
+    <div class="card card-institutional">
+        <div class="card-body p-4">
+            <form method="post" novalidate>
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger py-2 px-3 small mb-3">
+                    {% for error in form.non_field_errors %}{{ error }}<br>{% endfor %}
+                </div>
+                {% endif %}
+
+                <!-- DATOS DE CUENTA -->
+                <div class="section-header border-bottom pb-2 mb-3">
+                    <span class="section-title-accent">Credenciales de Acceso</span>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label for="{{ form.username.id_for_label }}" class="form-label text-uppercase-label">
+                            {{ form.username.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.username }}
+                        {% if form.username.errors %}<div class="text-danger small mt-1">{{ form.username.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <label for="{{ form.perfil.id_for_label }}" class="form-label text-uppercase-label">
+                            {{ form.perfil.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.perfil }}
+                        {% if form.perfil.errors %}<div class="text-danger small mt-1">{{ form.perfil.errors.0 }}</div>{% endif %}
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label for="{{ form.password.id_for_label }}" class="form-label text-uppercase-label">
+                            {{ form.password.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.password }}
+                        {% if form.password.help_text %}<div class="text-muted" style="font-size: 0.75rem;">{{ form.password.help_text }}</div>{% endif %}
+                        {% if form.password.errors %}<div class="text-danger small mt-1">{{ form.password.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <label for="{{ form.confirmar_password.id_for_label }}" class="form-label text-uppercase-label">
+                            {{ form.confirmar_password.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.confirmar_password }}
+                        {% if form.confirmar_password.errors %}<div class="text-danger small mt-1">{{ form.confirmar_password.errors.0 }}</div>{% endif %}
+                    </div>
+                </div>
+
+                <!-- DATOS PERSONALES -->
+                <div class="section-header border-bottom pb-2 mb-3">
+                    <span class="section-title-accent">Información Personal</span>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label for="{{ form.first_name.id_for_label }}" class="form-label text-uppercase-label">
+                            {{ form.first_name.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.first_name }}
+                        {% if form.first_name.errors %}<div class="text-danger small mt-1">{{ form.first_name.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <label for="{{ form.last_name.id_for_label }}" class="form-label text-uppercase-label">
+                            {{ form.last_name.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.last_name }}
+                        {% if form.last_name.errors %}<div class="text-danger small mt-1">{{ form.last_name.errors.0 }}</div>{% endif %}
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label for="{{ form.email.id_for_label }}" class="form-label text-uppercase-label">
+                        {{ form.email.label }}
+                    </label>
+                    {{ form.email }}
+                    {% if form.email.errors %}<div class="text-danger small mt-1">{{ form.email.errors.0 }}</div>{% endif %}
+                </div>
+
+                <div class="form-check form-switch mb-4">
+                    {{ form.is_active }}
+                    <label class="form-check-label small fw-semibold text-secondary ms-2" for="{{ form.is_active.id_for_label }}">
+                        Usuario Activo (Habilitado para operar en el sistema)
+                    </label>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 border-top pt-3">
+                    <a href="{% url 'usuarios:lista' %}" class="btn btn-outline-secondary px-4 rounded-pill">Cancelar</a>
+                    <button type="submit" class="btn btn-primary px-4 rounded-pill fw-bold shadow-sm">
+                        <i class="bi bi-check-circle-fill me-1"></i>Guardar Usuario
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

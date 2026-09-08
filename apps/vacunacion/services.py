@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from django.db import transaction, models, IntegrityError
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from apps.auditoria.services import registrar_auditoria_configuracion
 from apps.auditoria.models import AccionAuditoria
 from .models import (
@@ -982,6 +983,13 @@ def registrar_atencion_vacunacion(
     if paciente is None:
         raise ValidationError("El paciente es obligatorio para registrar la atención.")
 
+    from apps.pacientes.models import Paciente
+    if isinstance(paciente, int):
+        paciente = Paciente.objects.get(pk=paciente)
+
+    if not getattr(paciente, 'activo', True) or not Paciente.objects.filter(pk=paciente.pk, activo=True).exists():
+        raise ValidationError(f"El paciente '{paciente.nombre_completo}' se encuentra inactivo y no puede recibir nuevas aplicaciones.")
+
     if fecha_atencion is None:
         raise ValidationError("La fecha de atención es obligatoria.")
 
@@ -1097,5 +1105,159 @@ def registrar_atencion_vacunacion(
             )
 
     return atencion, aplicaciones_creadas
+
+
+@transaction.atomic
+def editar_aplicacion_intervencion(
+    aplicacion: AplicacionIntervencion | int,
+    nuevo_esquema: EsquemaProgramatico | int,
+    observaciones: str | None = None
+) -> AplicacionIntervencion:
+    """
+    Edita directamente una aplicación de vacunación registrada durante la jornada del día actual.
+    Garantiza consistencia, atomicidad, prevención de duplicados y bloqueo concurrente con select_for_update().
+    Preserva estrictamente el PK original, atencion, registrado_por y created_at.
+    """
+    # 1. Recuperar y bloquear la fila directamente dentro de la transacción
+    app_pk = aplicacion.pk if isinstance(aplicacion, AplicacionIntervencion) else aplicacion
+    if not app_pk:
+        raise ValidationError("La aplicación a editar es obligatoria.")
+
+    try:
+        app_bloqueada = AplicacionIntervencion.objects.select_for_update().select_related(
+            'atencion',
+            'atencion__paciente',
+            'dosis',
+            'dosis__intervencion',
+            'esquema_programatico'
+        ).get(pk=app_pk)
+    except AplicacionIntervencion.DoesNotExist:
+        raise ValidationError("La aplicación de vacunación no existe.")
+
+    # 2. Validación estricta de fecha: solo se permite editar atenciones del día de hoy
+    hoy = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
+    fecha_atencion = app_bloqueada.atencion.fecha_atencion
+
+    if fecha_atencion != hoy:
+        if fecha_atencion < hoy:
+            raise ValidationError("Este registro pertenece a una fecha anterior y ya no puede modificarse.")
+        else:
+            raise ValidationError("La fecha de atención no puede estar en el futuro.")
+
+    # 3. Resolución y validación del nuevo esquema programático
+    if nuevo_esquema is None:
+        raise ValidationError("Debe seleccionar un esquema programático para la aplicación.")
+
+    if isinstance(nuevo_esquema, int):
+        try:
+            esquema_obj = EsquemaProgramatico.objects.select_related(
+                'grupo_version',
+                'grupo_version__grupo_poblacional',
+                'dosis',
+                'dosis__intervencion'
+            ).get(pk=nuevo_esquema)
+        except EsquemaProgramatico.DoesNotExist:
+            raise ValidationError("El esquema programático seleccionado no existe.")
+    else:
+        esquema_obj = nuevo_esquema
+
+    # Validación de vigencia operativa (no histórica) en la fecha de atención
+    validar_vigencia_esquema_para_fecha(
+        esquema_obj,
+        fecha_atencion,
+        usar_configuracion_historica=False
+    )
+
+    # Validación de rango etario normativo para el paciente
+    paciente = app_bloqueada.atencion.paciente
+    edad_paciente = paciente.edad_en(fecha_atencion)
+    validar_rango_etario_paciente(esquema_obj.grupo_version, edad_paciente.total_meses)
+
+    # 4. Validación de duplicados en la misma atención (excluyendo la propia fila actual)
+    duplicadas = AplicacionIntervencion.objects.filter(
+        atencion=app_bloqueada.atencion,
+        dosis=esquema_obj.dosis
+    ).exclude(pk=app_bloqueada.pk).select_related('dosis__intervencion')
+
+    if duplicadas.exists():
+        dosis_dup = esquema_obj.dosis
+        raise ValidationError(
+            f"La dosis '{dosis_dup.intervencion.nombre} — {dosis_dup.nombre}' ya está registrada "
+            f"para este paciente en la fecha de hoy."
+        )
+
+    # 5. Modificación atómica de campos
+    app_bloqueada.esquema_programatico = esquema_obj
+    app_bloqueada.dosis = esquema_obj.dosis
+    if observaciones is not None:
+        app_bloqueada.observaciones = observaciones
+
+    try:
+        with transaction.atomic():
+            app_bloqueada.save()
+    except IntegrityError:
+        dosis_dup = esquema_obj.dosis
+        raise ValidationError(
+            f"La dosis '{dosis_dup.intervencion.nombre} — {dosis_dup.nombre}' ya está registrada "
+            f"para este paciente en la fecha de hoy."
+        )
+
+    return app_bloqueada
+
+
+@transaction.atomic
+def quitar_aplicacion_intervencion(
+    aplicacion: AplicacionIntervencion | int
+) -> tuple[AtencionVacunacion | None, bool]:
+    """
+    Elimina físicamente una aplicación de vacunación registrada por error durante el día actual.
+    Si la aplicación eliminada era la única de la atención, elimina también la AtencionVacunacion vacía.
+    Garantiza atomicidad y bloqueo concurrente con select_for_update().
+    Retorna una tupla (atencion_restante, fue_eliminada_la_atencion).
+    """
+    app_pk = aplicacion.pk if isinstance(aplicacion, AplicacionIntervencion) else aplicacion
+    if not app_pk:
+        raise ValidationError("La aplicación a quitar es obligatoria.")
+
+    try:
+        app_bloqueada = AplicacionIntervencion.objects.select_for_update().select_related(
+            'atencion',
+            'atencion__paciente',
+            'dosis',
+            'dosis__intervencion',
+            'esquema_programatico'
+        ).get(pk=app_pk)
+    except AplicacionIntervencion.DoesNotExist:
+        raise ValidationError("El registro ya no existe o ya fue quitado.")
+
+    # Validación estricta de fecha: solo se permite modificar atenciones del día de hoy
+    hoy = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
+    fecha_atencion = app_bloqueada.atencion.fecha_atencion
+
+    if fecha_atencion != hoy:
+        if fecha_atencion < hoy:
+            raise ValidationError("Este registro pertenece a una fecha anterior y ya no puede modificarse.")
+        else:
+            raise ValidationError("La fecha de atención no puede estar en el futuro.")
+
+    atencion = app_bloqueada.atencion
+    atencion_id = atencion.id
+
+    # Eliminar físicamente la aplicación
+    app_bloqueada.delete()
+
+    # Comprobar si la atención quedó sin aplicaciones restantes
+    atencion_eliminada = False
+    atencion_bloqueada = AtencionVacunacion.objects.select_for_update().filter(pk=atencion_id).first()
+
+    if atencion_bloqueada:
+        if not atencion_bloqueada.aplicaciones.exists():
+            atencion_bloqueada.delete()
+            atencion_eliminada = True
+            atencion_bloqueada = None
+
+    return atencion_bloqueada, atencion_eliminada
+
+
 
 

@@ -1,0 +1,73 @@
+<div class="modal-header bg-danger-subtle border-bottom border-danger-subtle">
+    <h5 class="modal-title fw-bold text-danger">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>Quitar Aplicación
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+</div>
+
+<form hx-post="{% url 'vacunacion:registro_quitar_aplicacion' aplicacion.pk %}"
+      hx-target="#modal-detalle-atencion-content"
+      hx-indicator="#quitar-app-spinner"
+      hx-disabled-elt="#btn-confirmar-quitar"
+      id="form-quitar-aplicacion">
+    {% csrf_token %}
+
+    <div class="modal-body p-4">
+        {% if error_mensaje %}
+        <div class="alert alert-danger d-flex align-items-center py-2 px-3 mb-3 small" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+            <div>{{ error_mensaje }}</div>
+        </div>
+        {% endif %}
+
+        <p class="fw-semibold text-dark mb-3">
+            ¿Está seguro de quitar esta aplicación del registro?
+        </p>
+
+        <!-- CARD INFORMATIVA DE LA APLICACIÓN -->
+        <div class="card bg-light border p-3 mb-3">
+            <div class="row g-2 small">
+                <div class="col-sm-6">
+                    <span class="text-muted d-block">Paciente:</span>
+                    <strong class="text-dark">{{ aplicacion.atencion.paciente.nombre_completo }}</strong>
+                    <div class="text-muted">
+                        {% if aplicacion.atencion.paciente.ci %}CI: {{ aplicacion.atencion.paciente.ci }} · {% endif %}
+                        Edad: <strong>{{ aplicacion.atencion.edad_paciente }}</strong>
+                    </div>
+                </div>
+                <div class="col-sm-6 text-sm-end">
+                    <span class="text-muted d-block">Fecha de Atención:</span>
+                    <strong class="text-primary">{{ aplicacion.atencion.fecha_atencion|date:'d/m/Y' }}</strong>
+                </div>
+            </div>
+            <div class="mt-3 pt-2 border-top small">
+                <div class="mb-1">
+                    <span class="text-muted">Vacuna / Intervención:</span>
+                    <strong class="text-dark ms-1">{{ aplicacion.dosis.intervencion.nombre }}</strong>
+                </div>
+                <div class="mb-1">
+                    <span class="text-muted">Dosis:</span>
+                    <span class="badge bg-secondary text-white ms-1">{{ aplicacion.dosis.nombre }}</span>
+                </div>
+                <div>
+                    <span class="text-muted">Grupo:</span>
+                    <span class="text-dark ms-1">{{ aplicacion.esquema_programatico.grupo_version.grupo_poblacional.nombre }}</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="alert alert-warning py-2 px-3 small border-0 bg-warning-subtle text-warning-emphasis mb-0">
+            <i class="bi bi-info-circle-fill me-2"></i>Esta acción quitará la aplicación del registro de hoy y liberará la dosis para este paciente.
+        </div>
+    </div>
+
+    <div class="modal-footer border-top bg-light d-flex justify-content-between">
+        <button type="button" class="btn btn-light border btn-sm px-3 rounded-pill" data-bs-dismiss="modal">
+            Cancelar
+        </button>
+        <button type="submit" id="btn-confirmar-quitar" class="btn btn-danger btn-sm px-4 fw-bold rounded-pill shadow-sm">
+            <span id="quitar-app-spinner" class="spinner-border spinner-border-sm me-1 htmx-indicator" role="status"></span>
+            <i class="bi bi-trash3-fill me-1"></i>Sí, quitar
+        </button>
+    </div>
+</form>

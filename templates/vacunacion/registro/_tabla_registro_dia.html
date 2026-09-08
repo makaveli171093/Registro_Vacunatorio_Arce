@@ -1,14 +1,14 @@
 <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-        <thead class="table-light small text-secondary">
+    <table class="table table-institutional table-hover align-middle mb-0">
+        <thead>
             <tr>
-                <th scope="col" class="ps-3" style="width: 100px;">Hora registro</th>
+                <th scope="col" class="ps-3" style="width: 110px;">Hora registro</th>
                 <th scope="col">Paciente</th>
-                <th scope="col" style="width: 110px;">C.I.</th>
+                <th scope="col" style="width: 120px;">C.I.</th>
                 <th scope="col" style="width: 140px;">Edad</th>
-                <th scope="col">Intervenciones / Dosis Aplicadas</th>
-                <th scope="col" style="width: 130px;">Creada por</th>
-                <th scope="col" class="text-end pe-3" style="width: 90px;">Acción</th>
+                <th scope="col">Intervenciones / Dosis</th>
+                <th scope="col" style="width: 150px;">Registrador</th>
+                <th scope="col" class="text-end pe-3" style="width: 100px;">Acción</th>
             </tr>
         </thead>
         <tbody>
@@ -16,8 +16,8 @@
                 {% for atencion in atenciones_dia %}
                 <tr>
                     <td class="ps-3">
-                        <span class="badge bg-light text-dark border">
-                            <i class="bi bi-clock me-1 text-muted"></i>{{ atencion.created_at|date:'H:i' }}
+                        <span class="badge bg-white text-dark border">
+                            <i class="bi bi-clock me-1 text-primary"></i>{{ atencion.created_at|date:'H:i' }}
                         </span>
                     </td>
                     <td>
@@ -28,9 +28,9 @@
                     </td>
                     <td>
                         {% if atencion.paciente.ci %}
-                            <span class="fw-semibold text-dark">{{ atencion.paciente.ci }}</span>
+                            <span class="badge bg-white text-dark border">{{ atencion.paciente.ci }}</span>
                         {% else %}
-                            <span class="text-muted">—</span>
+                            <span class="text-muted small">Sin C.I.</span>
                         {% endif %}
                     </td>
                     <td>
@@ -39,20 +39,32 @@
                         </span>
                     </td>
                     <td>
-                        <div class="d-flex flex-wrap gap-1">
-                            {% for app in atencion.aplicaciones.all %}
-                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle py-1 px-2 small">
+                        <div class="d-flex flex-wrap gap-1 align-items-center">
+                            {% for app in atencion.aplicaciones.all|slice:":3" %}
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle py-1 px-2 small"
+                                  title="{{ app.dosis.intervencion.nombre }} — {{ app.dosis.nombre }}">
                                 <strong>{{ app.dosis.intervencion.nombre_corto|default:app.dosis.intervencion.nombre }}</strong>
                                 {{ app.dosis.codigo }}
                             </span>
                             {% empty %}
                             <span class="text-muted small">Sin aplicaciones</span>
                             {% endfor %}
+                            {% if atencion.aplicaciones.all|length > 3 %}
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-pill small border"
+                                    hx-get="{% url 'vacunacion:registro_detalle_atencion' atencion.pk %}"
+                                    hx-target="#modal-detalle-atencion-content"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#modalDetalleAtencion"
+                                    title="Ver todas las {{ atencion.aplicaciones.count }} aplicaciones registradas">
+                                +{{ atencion.aplicaciones.all|length|add:"-3" }} más
+                            </button>
+                            {% endif %}
                         </div>
                     </td>
                     <td>
-                        <span class="small text-muted">
-                            <i class="bi bi-person me-1"></i>{{ atencion.creada_por.username }}
+                        <span class="small text-muted" title="Creada por {{ atencion.creada_por.get_full_name|default:atencion.creada_por.username }}">
+                            <i class="bi bi-person me-1"></i>Creada por {{ atencion.creada_por.username }}
                         </span>
                     </td>
                     <td class="text-end pe-3">
@@ -70,9 +82,12 @@
                 {% endfor %}
             {% else %}
                 <tr>
-                    <td colspan="7" class="text-center py-4 text-muted">
-                        <i class="bi bi-calendar-check text-muted opacity-50 fs-3 d-block mb-1"></i>
-                        <span class="small">Todavía no existen atenciones registradas para el <strong>{{ fecha_atencion|date:'d/m/Y' }}</strong>.</span>
+                    <td colspan="7" class="text-center py-5 text-muted">
+                        <div class="empty-state-icon mx-auto mb-2">
+                            <i class="bi bi-calendar-check"></i>
+                        </div>
+                        <div class="fw-semibold text-dark">No hay atenciones registradas para el {{ fecha_atencion|date:'d/m/Y' }}</div>
+                        <div class="small text-muted">Seleccione o busque un paciente en el panel izquierdo para iniciar el registro.</div>
                     </td>
                 </tr>
             {% endif %}

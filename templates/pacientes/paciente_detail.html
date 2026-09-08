@@ -1,0 +1,234 @@
+{% extends 'base.html' %}
+
+{% block title %}Ficha de Paciente: {{ paciente.nombre_completo }} — Registro de Vacunación Arce{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+
+    <!-- CABECERA Y ACCIONES -->
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2 border-bottom pb-3">
+        <div>
+            <div class="d-flex align-items-center gap-2">
+                <a href="{% url 'pacientes:lista' %}" class="btn btn-outline-secondary btn-sm rounded-pill" title="Volver al listado">
+                    <i class="bi bi-arrow-left"></i>
+                </a>
+                <h2 class="page-title mb-0">
+                    {{ paciente.nombre_completo }}
+                </h2>
+                {% if paciente.activo %}
+                <span class="badge bg-success text-white px-2 py-1"><i class="bi bi-check-circle me-1"></i>Activo</span>
+                {% else %}
+                <span class="badge bg-secondary text-white px-2 py-1"><i class="bi bi-dash-circle me-1"></i>Inactivo</span>
+                {% endif %}
+            </div>
+            <p class="page-subtitle mt-1">Ficha de paciente, trazabilidad institucional y resumen de intervenciones administradas.</p>
+        </div>
+
+        <div class="d-flex gap-2 flex-wrap">
+            {% if perms.vacunacion.view_atencionvacunacion or user.is_superuser %}
+            <a href="{% url 'vacunacion:historial_vacunacion' %}?paciente_id={{ paciente.pk }}" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm fw-bold">
+                <i class="bi bi-clock-history me-1"></i>Ver Historial Completo
+            </a>
+            {% endif %}
+
+            {% if perms.pacientes.change_paciente or user.is_superuser %}
+            <a href="{% url 'pacientes:editar' paciente.pk %}" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+                <i class="bi bi-pencil-square me-1"></i>Editar Datos
+            </a>
+            {% endif %}
+
+            {% if paciente.activo %}
+                {% if not tiene_historial and perms.pacientes.delete_paciente or user.is_superuser and not tiene_historial %}
+                <a href="{% url 'pacientes:eliminar' paciente.pk %}" class="btn btn-outline-danger btn-sm rounded-pill px-3" title="Eliminar paciente sin historial">
+                    <i class="bi bi-trash me-1"></i>Eliminar
+                </a>
+                {% elif perms.pacientes.change_paciente or user.is_superuser %}
+                <a href="{% url 'pacientes:desactivar' paciente.pk %}" class="btn btn-outline-warning text-dark btn-sm rounded-pill px-3" title="Desactivar paciente">
+                    <i class="bi bi-person-dash me-1"></i>Desactivar
+                </a>
+                {% endif %}
+            {% else %}
+                {% if perms.pacientes.change_paciente or user.is_superuser %}
+                <a href="{% url 'pacientes:reactivar' paciente.pk %}" class="btn btn-outline-success btn-sm rounded-pill px-3" title="Reactivar paciente">
+                    <i class="bi bi-person-check me-1"></i>Reactivar
+                </a>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- COLUMNA IZQUIERDA: DATOS PERSONALES Y AUDITORÍA -->
+        <div class="col-12 col-lg-5">
+            <!-- TARJETA DE IDENTIFICACIÓN -->
+            <div class="card card-institutional mb-4">
+                <div class="card-header d-flex align-items-center gap-2">
+                    <i class="bi bi-card-heading text-primary"></i>
+                    <span class="fw-bold">Datos Personales</span>
+                </div>
+                <div class="card-body p-3">
+                    <div class="d-flex align-items-center gap-3 mb-3 pb-3 border-bottom">
+                        <div class="patient-avatar-badge">
+                            {{ paciente.nombres|slice:":1" }}{{ paciente.primer_apellido|slice:":1" }}
+                        </div>
+                        <div>
+                            <div class="fw-bold text-dark fs-5">{{ paciente.nombre_completo }}</div>
+                            <div class="small text-muted">
+                                {% if paciente.ci %}CI: <strong>{{ paciente.ci }}</strong>{% else %}Sin C.I.{% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 small">
+                        <div class="col-6">
+                            <span class="text-uppercase-label d-block">Nombres:</span>
+                            <strong class="text-dark">{{ paciente.nombres }}</strong>
+                        </div>
+                        <div class="col-6">
+                            <span class="text-uppercase-label d-block">Primer Apellido:</span>
+                            <strong class="text-dark">{{ paciente.primer_apellido }}</strong>
+                        </div>
+                        <div class="col-6">
+                            <span class="text-uppercase-label d-block">Segundo Apellido:</span>
+                            <strong class="text-dark">{{ paciente.segundo_apellido|default:"—" }}</strong>
+                        </div>
+                        <div class="col-6">
+                            <span class="text-uppercase-label d-block">C.I.:</span>
+                            {% if paciente.ci %}
+                            <span class="badge bg-white text-dark border">{{ paciente.ci }}</span>
+                            {% else %}
+                            <span class="badge bg-white text-muted border">Sin C.I.</span>
+                            {% endif %}
+                        </div>
+                        <div class="col-6">
+                            <span class="text-uppercase-label d-block">Fecha de Nacimiento:</span>
+                            <strong class="text-dark">{{ paciente.fecha_nacimiento|date:'d/m/Y' }}</strong>
+                        </div>
+                        <div class="col-6">
+                            <span class="text-uppercase-label d-block">Edad Actual:</span>
+                            <strong class="text-primary">{{ edad_actual }}</strong>
+                        </div>
+                        <div class="col-6">
+                            <span class="text-uppercase-label d-block">Sexo:</span>
+                            {% if paciente.sexo == 'F' %}
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">Femenino</span>
+                            {% else %}
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">Masculino</span>
+                            {% endif %}
+                        </div>
+                        <div class="col-6">
+                            <span class="text-uppercase-label d-block">Teléfono / Celular:</span>
+                            <strong class="text-dark">{{ paciente.celular|default:"—" }}</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TARJETA DE AUDITORÍA Y TRAZABILIDAD -->
+            <div class="card card-institutional">
+                <div class="card-header d-flex align-items-center gap-2">
+                    <i class="bi bi-shield-check text-secondary"></i>
+                    <span class="fw-bold">Trazabilidad Institucional</span>
+                </div>
+                <div class="card-body p-3 small text-muted">
+                    <div class="mb-2">
+                        <i class="bi bi-plus-circle text-success me-1"></i>
+                        <span>Creado el: <strong>{{ paciente.created_at|date:'d/m/Y H:i' }}</strong></span>
+                        {% if paciente.creado_por %}
+                        <span> por <strong>{{ paciente.creado_por.get_full_name|default:paciente.creado_por.username }}</strong></span>
+                        {% endif %}
+                    </div>
+                    <div class="mb-2">
+                        <i class="bi bi-pencil-square text-primary me-1"></i>
+                        <span>Última modificación: <strong>{{ paciente.updated_at|date:'d/m/Y H:i' }}</strong></span>
+                        {% if paciente.modificado_por %}
+                        <span> por <strong>{{ paciente.modificado_por.get_full_name|default:paciente.modificado_por.username }}</strong></span>
+                        {% endif %}
+                    </div>
+                    {% if paciente.desactivado_el %}
+                    <div class="mb-2 text-danger">
+                        <i class="bi bi-person-x text-danger me-1"></i>
+                        <span>Desactivado el: <strong>{{ paciente.desactivado_el|date:'d/m/Y H:i' }}</strong></span>
+                        {% if paciente.desactivado_por %}
+                        <span> por <strong>{{ paciente.desactivado_por.get_full_name|default:paciente.desactivado_por.username }}</strong></span>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    {% if paciente.reactivado_el %}
+                    <div class="text-success">
+                        <i class="bi bi-person-check text-success me-1"></i>
+                        <span>Reactivado el: <strong>{{ paciente.reactivado_el|date:'d/m/Y H:i' }}</strong></span>
+                        {% if paciente.reactivado_por %}
+                        <span> por <strong>{{ paciente.reactivado_por.get_full_name|default:paciente.reactivado_por.username }}</strong></span>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- COLUMNA DERECHA: RESUMEN DE HISTORIAL DE VACUNACIÓN -->
+        <div class="col-12 col-lg-7">
+            <div class="card card-institutional">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span class="fw-bold">
+                        <i class="bi bi-journal-medical text-primary me-1"></i>Actividad Reciente ({{ paciente.total_atenciones }} atenciones / {{ paciente.total_aplicaciones }} dosis)
+                    </span>
+                    <a href="{% url 'vacunacion:historial_vacunacion' %}?paciente_id={{ paciente.pk }}" class="btn btn-outline-primary btn-sm rounded-pill py-0 px-2" style="font-size: 0.75rem;">
+                        Consultar todo
+                    </a>
+                </div>
+                <div class="card-body p-0">
+                    {% if atenciones_recientes %}
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="ps-3">Fecha Atención</th>
+                                    <th scope="col">Edad al Vacunar</th>
+                                    <th scope="col">Biológicos / Dosis</th>
+                                    <th scope="col">Registrador</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for atencion in atenciones_recientes %}
+                                <tr>
+                                    <td class="ps-3 fw-bold text-dark">{{ atencion.fecha_atencion|date:'d/m/Y' }}</td>
+                                    <td>{{ atencion.edad_paciente }}</td>
+                                    <td>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            {% for app in atencion.aplicaciones.all %}
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                                                {{ app.dosis.intervencion.nombre_corto }} — {{ app.dosis.nombre_dosis }}
+                                            </span>
+                                            {% empty %}
+                                            <span class="text-muted">Sin dosis</span>
+                                            {% endfor %}
+                                        </div>
+                                    </td>
+                                    <td class="text-muted">{{ atencion.creada_por.username|default:"—" }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="empty-state-container py-5 text-muted">
+                        <div class="empty-state-icon mx-auto mb-2">
+                            <i class="bi bi-clipboard2-pulse"></i>
+                        </div>
+                        <div class="fw-semibold text-dark">Sin registros de vacunación</div>
+                        <p class="small text-muted mb-0">El paciente aún no registra atenciones de vacunación en el sistema.</p>
+                        {% if paciente.activo and perms.vacunacion.add_atencionvacunacion or user.is_superuser and paciente.activo %}
+                        <a href="{% url 'vacunacion:registro_diario' %}" class="btn btn-outline-primary btn-sm rounded-pill mt-3">
+                            <i class="bi bi-journal-plus me-1"></i>Ir a Registro Diario
+                        </a>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

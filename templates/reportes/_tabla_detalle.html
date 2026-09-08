@@ -1,0 +1,161 @@
+<div id="contenedor-tabla-detalle">
+    <div class="card card-institutional overflow-hidden">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <span class="fw-bold">
+                    <i class="bi bi-list-check me-1 text-primary"></i>Detalle de Aplicaciones Registradas
+                </span>
+                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle small">{{ data_reporte.total_dosis }} registros</span>
+            </div>
+            {% if data_reporte.total_dosis > 0 %}
+            <div class="d-flex gap-2">
+                <a href="#" id="btn-exportar-csv" class="btn btn-outline-success btn-sm rounded-pill px-3 shadow-sm" onclick="descargarReporte('csv')">
+                    <i class="bi bi-filetype-csv me-1"></i>Exportar CSV
+                </a>
+                <a href="#" id="btn-exportar-excel" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm" onclick="descargarReporte('excel')">
+                    <i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel
+                </a>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="card-body p-0">
+            {% if data_reporte.total_dosis == 0 %}
+            <div class="p-5 text-center text-muted">
+                <div class="empty-state-icon mx-auto mb-2">
+                    <i class="bi bi-search"></i>
+                </div>
+                <h6 class="fw-bold text-dark">No existen registros que coincidan con los filtros seleccionados.</h6>
+                <p class="small text-muted mb-0">Intente modificar el rango de fechas o los criterios de búsqueda.</p>
+            </div>
+            {% else %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="ps-3 text-center" style="width: 100px;">Fecha</th>
+                            <th scope="col" class="text-center" style="width: 80px;">Hora</th>
+                            <th scope="col">Paciente</th>
+                            <th scope="col" class="text-center" style="width: 110px;">C.I.</th>
+                            <th scope="col" class="text-center" style="width: 70px;">Sexo</th>
+                            <th scope="col" style="width: 130px;">Edad en atención</th>
+                            <th scope="col">Grupo Normativo</th>
+                            <th scope="col">Intervención / Dosis</th>
+                            <th scope="col" class="pe-3" style="width: 120px;">Registrado por</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for app in data_reporte.detalle_page %}
+                        <tr>
+                            <td class="ps-3 text-center text-nowrap">
+                                <strong class="text-dark">{{ app.atencion.fecha_atencion|date:'d/m/Y' }}</strong>
+                            </td>
+                            <td class="text-center text-nowrap text-muted" style="font-size: 0.75rem;">
+                                {{ app.created_at|date:'H:i:s' }}
+                            </td>
+                            <td>
+                                <strong class="text-dark">{{ app.atencion.paciente.nombre_completo }}</strong>
+                                <div class="text-muted" style="font-size: 0.75rem;">Nac: {{ app.atencion.paciente.fecha_nacimiento|date:'d/m/Y' }}</div>
+                            </td>
+                            <td class="text-center text-nowrap">
+                                {% if app.atencion.paciente.ci %}
+                                    <span class="badge bg-white text-dark border">{{ app.atencion.paciente.ci }}</span>
+                                {% else %}
+                                    <span class="badge bg-white text-secondary border">Sin CI</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-center">
+                                {% if app.atencion.paciente.sexo == 'F' %}
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2">F</span>
+                                {% else %}
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2">M</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="badge bg-white text-secondary border">
+                                    {{ app.atencion.paciente.edad_actual|default:'' }}
+                                    {{ app.atencion.edad_paciente }}
+                                </span>
+                            </td>
+                            <td>
+                                <span class="badge bg-light text-dark border">
+                                    {{ app.esquema_programatico.grupo_version.grupo_poblacional.nombre }}
+                                </span>
+                            </td>
+                            <td>
+                                <strong class="text-dark">{{ app.dosis.intervencion.nombre }}</strong>
+                                <div class="text-muted small">{{ app.dosis.nombre }} ({{ app.dosis.codigo }})</div>
+                            </td>
+                            <td class="pe-3 text-nowrap">
+                                <i class="bi bi-person-badge me-1 text-muted"></i>{{ app.registrado_por.username }}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- PAGINACIÓN -->
+            {% if data_reporte.detalle_page.has_other_pages %}
+            <div class="card-footer bg-white py-2 px-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="small text-muted">
+                    Mostrando página <strong>{{ data_reporte.detalle_page.number }}</strong> de <strong>{{ data_reporte.detalle_page.paginator.num_pages }}</strong> ({{ data_reporte.detalle_page.paginator.count }} registros totales)
+                </span>
+                <ul class="pagination pagination-sm mb-0">
+                    {% if data_reporte.detalle_page.has_previous %}
+                    <li class="page-item">
+                        <button class="page-link rounded-start-pill"
+                                hx-get="{% url 'reportes:reporte_vacunacion' %}?page={{ data_reporte.detalle_page.previous_page_number }}&only_table=1"
+                                hx-include="#form-filtros-reporte"
+                                hx-target="#contenedor-tabla-detalle"
+                                hx-indicator="#reporte-spinner">
+                            <i class="bi bi-chevron-left me-1"></i>Anterior
+                        </button>
+                    </li>
+                    {% else %}
+                    <li class="page-item disabled">
+                        <span class="page-link rounded-start-pill"><i class="bi bi-chevron-left me-1"></i>Anterior</span>
+                    </li>
+                    {% endif %}
+
+                    {% for num in data_reporte.detalle_page.paginator.page_range %}
+                        {% if num == data_reporte.detalle_page.number %}
+                        <li class="page-item active" aria-current="page">
+                            <span class="page-link">{{ num }}</span>
+                        </li>
+                        {% elif num > data_reporte.detalle_page.number|add:'-3' and num < data_reporte.detalle_page.number|add:'3' %}
+                        <li class="page-item">
+                            <button class="page-link"
+                                    hx-get="{% url 'reportes:reporte_vacunacion' %}?page={{ num }}&only_table=1"
+                                    hx-include="#form-filtros-reporte"
+                                    hx-target="#contenedor-tabla-detalle"
+                                    hx-indicator="#reporte-spinner">
+                                {{ num }}
+                            </button>
+                        </li>
+                        {% endif %}
+                    {% endfor %}
+
+                    {% if data_reporte.detalle_page.has_next %}
+                    <li class="page-item">
+                        <button class="page-link rounded-end-pill"
+                                hx-get="{% url 'reportes:reporte_vacunacion' %}?page={{ data_reporte.detalle_page.next_page_number }}&only_table=1"
+                                hx-include="#form-filtros-reporte"
+                                hx-target="#contenedor-tabla-detalle"
+                                hx-indicator="#reporte-spinner">
+                            Siguiente<i class="bi bi-chevron-right ms-1"></i>
+                        </button>
+                    </li>
+                    {% else %}
+                    <li class="page-item disabled">
+                        <span class="page-link rounded-end-pill">Siguiente<i class="bi bi-chevron-right ms-1"></i></span>
+                    </li>
+                    {% endif %}
+                </ul>
+            </div>
+            {% endif %}
+
+            {% endif %}
+        </div>
+    </div>
+</div>

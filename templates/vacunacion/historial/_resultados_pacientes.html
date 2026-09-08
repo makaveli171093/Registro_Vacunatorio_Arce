@@ -1,0 +1,31 @@
+{% if pacientes %}
+<div class="list-group shadow-sm border rounded-3 overflow-hidden" style="border-radius: var(--radius-control);">
+    {% for p in pacientes %}
+    <button type="button"
+            class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-3 item-resultado-paciente"
+            onclick="seleccionarPacienteHistorial({{ p.id }})">
+        <div>
+            <div class="fw-bold text-dark">{{ p.nombre_completo }}</div>
+            <div class="small text-muted">
+                {% if p.ci %}
+                    <span class="badge badge-soft-primary me-1">CI: {{ p.ci }}</span>
+                {% else %}
+                    <span class="badge badge-soft-warning me-1">Sin CI</span>
+                {% endif %}
+                <span>Nac: {{ p.fecha_nacimiento|date:'d/m/Y' }}</span> ·
+                <span>{{ p.get_sexo_display }}</span>
+                {% if p.celular %} · <span>Cel: {{ p.celular }}</span>{% endif %}
+            </div>
+        </div>
+        <span class="btn btn-sm btn-action-view rounded-pill px-3 py-1">
+            <i class="bi bi-clock-history me-1"></i>Ver Historial
+        </span>
+    </button>
+    {% endfor %}
+</div>
+{% elif query and query|length >= 2 %}
+<div class="card card-institutional p-4 text-center text-muted small">
+    <i class="bi bi-person-x fs-3 text-muted mb-2"></i>
+    <span>No se encontraron pacientes que coincidan con "<strong>{{ query }}</strong>".</span>
+</div>
+{% endif %}

@@ -1,6 +1,8 @@
 from datetime import date
 from django.db import models
+from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from apps.core.models import TimeStampedModel
 from .services import calcular_edad_en, EdadPaciente
 
@@ -54,6 +56,56 @@ class Paciente(TimeStampedModel):
         choices=SexoChoices.choices,
         verbose_name="Sexo"
     )
+    activo = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Activo",
+        help_text="Indica si el paciente está habilitado para registrar nuevas atenciones de vacunación"
+    )
+
+    # Auditoría de autoría y ciclo de vida del paciente
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='pacientes_creados',
+        verbose_name="Creado por"
+    )
+    modificado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='pacientes_modificados',
+        verbose_name="Modificado por"
+    )
+    desactivado_el = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Fecha y hora de desactivación"
+    )
+    desactivado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='pacientes_desactivados',
+        verbose_name="Desactivado por"
+    )
+    reactivado_el = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Fecha y hora de reactivación"
+    )
+    reactivado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='pacientes_reactivados',
+        verbose_name="Reactivado por"
+    )
 
     class Meta:
         verbose_name = "Paciente"
@@ -62,6 +114,7 @@ class Paciente(TimeStampedModel):
         indexes = [
             models.Index(fields=['primer_apellido', 'segundo_apellido', 'nombres'], name='idx_paciente_apellidos_nom'),
             models.Index(fields=['nombres'], name='idx_paciente_nombres'),
+            models.Index(fields=['activo'], name='idx_paciente_activo'),
         ]
 
     def clean(self):
@@ -86,7 +139,8 @@ class Paciente(TimeStampedModel):
             self.segundo_apellido = seg_limpio if seg_limpio else None
 
         # Validar fecha de nacimiento contra el futuro
-        if self.fecha_nacimiento and self.fecha_nacimiento > date.today():
+        hoy = timezone.localdate() if hasattr(timezone, 'localdate') else timezone.now().date()
+        if self.fecha_nacimiento and self.fecha_nacimiento > hoy:
             raise ValidationError({
                 'fecha_nacimiento': "La fecha de nacimiento no puede estar en el futuro."
             })
@@ -109,6 +163,23 @@ class Paciente(TimeStampedModel):
         """
         return calcular_edad_en(self.fecha_nacimiento, fecha)
 
+    @property
+    def tiene_historial(self) -> bool:
+        """Determina si el paciente tiene atenciones de vacunación o historial registrado."""
+        return self.atenciones.exists()
+
+    @property
+    def total_atenciones(self) -> int:
+        """Retorna la cantidad total de atenciones registradas para el paciente."""
+        return self.atenciones.count()
+
+    @property
+    def total_aplicaciones(self) -> int:
+        """Retorna la cantidad total de dosis/aplicaciones registradas para el paciente."""
+        from apps.vacunacion.models import AplicacionIntervencion
+        return AplicacionIntervencion.objects.filter(atencion__paciente=self).count()
+
     def __str__(self):
         ci_texto = f" [CI: {self.ci}]" if self.ci else " [Sin CI]"
-        return f"{self.nombre_completo}{ci_texto}"
+        estado_texto = "" if self.activo else " (INACTIVO)"
+        return f"{self.nombre_completo}{ci_texto}{estado_texto}"

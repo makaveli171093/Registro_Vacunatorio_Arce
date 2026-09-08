@@ -1,112 +1,161 @@
 {% extends 'base.html' %}
 
-{% block title %}Panel Principal — Sistema de Registro de Vacunación{% endblock %}
+{% block title %}Panel Principal — Registro de Vacunación Arce{% endblock %}
 
 {% block content %}
 <div class="container-fluid px-0">
-    <!-- Encabezado de bienvenida -->
+    <!-- Encabezado de Bienvenida -->
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center pb-3 mb-4 border-bottom">
         <div>
-            <h3 class="fw-bold mb-1">Panel Principal</h3>
-            <p class="text-muted mb-0">Bienvenido/a al Sistema de Registro de Vacunación, <strong>{{ user.get_full_name|default:user.username }}</strong>.</p>
+            <h2 class="page-title">
+                <i class="bi bi-speedometer2 text-primary"></i>Panel Principal
+            </h2>
+            <p class="page-subtitle">
+                Bienvenido/a al Sistema de Registro de Vacunación, <strong>{{ user.get_full_name|default:user.username }}</strong>.
+            </p>
         </div>
         <div class="mt-2 mt-md-0 d-flex gap-2">
-            <span class="badge bg-light text-dark border px-3 py-2 d-inline-flex align-items-center gap-1">
-                <i class="bi bi-clock-history text-primary"></i>
+            <span class="badge bg-white text-dark border px-3 py-2 d-inline-flex align-items-center gap-1 shadow-xs">
+                <i class="bi bi-clock text-primary"></i>
                 <span>Hora local: {% now "H:i" %} (America/La_Paz)</span>
             </span>
         </div>
     </div>
 
-    <!-- Accesos Directos a Módulos del Sistema -->
-    <h5 class="fw-bold text-secondary mb-3">Módulos del Sistema</h5>
+    <!-- Módulos del Sistema -->
+    <div class="section-header">
+        <h5 class="section-title-accent">Módulos de Operación</h5>
+    </div>
+
     <div class="row g-3 mb-4">
         <!-- Registro Diario -->
+        {% if perms.vacunacion.add_atencionvacunacion or user.is_superuser %}
         <div class="col-12 col-md-6 col-xl-3">
-            <div class="card card-custom module-card h-100 p-3">
+            <a href="{% url 'vacunacion:registro_diario' %}" class="module-card h-100 p-3" id="card-modulo-registro-diario">
                 <div class="d-flex align-items-center gap-3">
                     <div class="module-icon-box bg-primary bg-opacity-10 text-primary">
                         <i class="bi bi-journal-medical"></i>
                     </div>
                     <div>
-                        <h6 class="fw-bold mb-1">Registro Diario</h6>
+                        <h6 class="fw-bold mb-1 text-dark">Registro Diario</h6>
                         <p class="text-muted small mb-0">Captura y registro de dosis diarias de vacunas.</p>
                     </div>
                 </div>
-            </div>
+            </a>
         </div>
+        {% endif %}
 
         <!-- Pacientes -->
+        {% if perms.pacientes.view_paciente or user.is_superuser %}
         <div class="col-12 col-md-6 col-xl-3">
-            <div class="card card-custom module-card h-100 p-3" style="border-left-color: #0dcaf0;">
+            <a href="{% url 'pacientes:lista' %}" class="module-card h-100 p-3" style="border-left-color: var(--color-info);" id="card-modulo-pacientes">
                 <div class="d-flex align-items-center gap-3">
                     <div class="module-icon-box bg-info bg-opacity-10 text-info">
                         <i class="bi bi-people"></i>
                     </div>
                     <div>
-                        <h6 class="fw-bold mb-1">Pacientes</h6>
+                        <h6 class="fw-bold mb-1 text-dark">Pacientes</h6>
                         <p class="text-muted small mb-0">Búsqueda rápida, datos básicos e historial.</p>
                     </div>
                 </div>
-            </div>
+            </a>
         </div>
+        {% endif %}
 
-        <!-- Reportes -->
+        <!-- Historial de Vacunación -->
+        {% if perms.vacunacion.view_atencionvacunacion or user.is_superuser %}
         <div class="col-12 col-md-6 col-xl-3">
-            <div class="card card-custom module-card h-100 p-3" style="border-left-color: #198754;">
+            <a href="{% url 'vacunacion:historial_vacunacion' %}" class="module-card h-100 p-3" style="border-left-color: #0d9488;" id="card-modulo-historial">
                 <div class="d-flex align-items-center gap-3">
                     <div class="module-icon-box bg-success bg-opacity-10 text-success">
+                        <i class="bi bi-clock-history"></i>
+                    </div>
+                    <div>
+                        <h6 class="fw-bold mb-1 text-dark">Historial</h6>
+                        <p class="text-muted small mb-0">Consulta cronológica integral de aplicaciones.</p>
+                    </div>
+                </div>
+            </a>
+        </div>
+        {% endif %}
+
+        <!-- Reportes -->
+        {% if perms.vacunacion.view_atencionvacunacion or user.is_superuser %}
+        <div class="col-12 col-md-6 col-xl-3">
+            <a href="{% url 'reportes:reporte_vacunacion' %}" class="module-card h-100 p-3" style="border-left-color: #0284c7;" id="card-modulo-reportes">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="module-icon-box bg-info bg-opacity-10 text-info">
                         <i class="bi bi-file-earmark-bar-graph"></i>
                     </div>
                     <div>
-                        <h6 class="fw-bold mb-1">Reportes</h6>
-                        <p class="text-muted small mb-0">Informes diarios, mensuales y por vacuna.</p>
+                        <h6 class="fw-bold mb-1 text-dark">Reportes</h6>
+                        <p class="text-muted small mb-0">Consolidados diarios, mensuales y exportación.</p>
                     </div>
                 </div>
-            </div>
+            </a>
         </div>
+        {% endif %}
 
-        <!-- Administración / Auditoría -->
+        <!-- Administración / Usuarios -->
+        {% if perms.accounts.change_user or user.is_superuser or user.is_staff %}
         <div class="col-12 col-md-6 col-xl-3">
-            <div class="card card-custom module-card h-100 p-3" style="border-left-color: #6c757d;">
+            <a href="{% url 'usuarios:lista' %}" class="module-card h-100 p-3" style="border-left-color: #475a6b;" id="card-modulo-administracion">
                 <div class="d-flex align-items-center gap-3">
                     <div class="module-icon-box bg-secondary bg-opacity-10 text-secondary">
                         <i class="bi bi-shield-check"></i>
                     </div>
                     <div>
-                        <h6 class="fw-bold mb-1">Administración</h6>
-                        <p class="text-muted small mb-0">Gestión de usuarios, permisos y auditoría.</p>
+                        <h6 class="fw-bold mb-1 text-dark">Usuarios y Seguridad</h6>
+                        <p class="text-muted small mb-0">Gestión de operadores, roles y auditoría.</p>
                     </div>
                 </div>
-            </div>
+            </a>
         </div>
+        {% endif %}
+
+        <!-- Configuración PAI -->
+        {% if perms.vacunacion.manage_programmatic_configuration or user.is_superuser %}
+        <div class="col-12 col-md-6 col-xl-3">
+            <a href="{% url 'vacunacion:configuracion_dashboard' %}" class="module-card h-100 p-3" style="border-left-color: #d97706;" id="card-modulo-configuracion">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="module-icon-box bg-warning bg-opacity-10 text-warning">
+                        <i class="bi bi-sliders"></i>
+                    </div>
+                    <div>
+                        <h6 class="fw-bold mb-1 text-dark">Configuración PAI</h6>
+                        <p class="text-muted small mb-0">Gestión de normas técnicas, esquemas y dosis.</p>
+                    </div>
+                </div>
+            </a>
+        </div>
+        {% endif %}
     </div>
 
-    <!-- Tarjeta Informativa del Entorno -->
+    <!-- Tarjeta Informativa del Entorno Operativo -->
     <div class="row">
         <div class="col-12">
-            <div class="card card-custom">
+            <div class="card card-institutional">
                 <div class="card-header d-flex align-items-center justify-content-between">
-                    <span class="fw-semibold"><i class="bi bi-info-circle text-primary me-2"></i>Estado del Entorno Base</span>
-                    <span class="badge bg-success">Operativo (LAN)</span>
+                    <span class="fw-bold"><i class="bi bi-info-circle text-primary me-2"></i>Estado del Sistema Institucional</span>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1">Operativo en Red Local</span>
                 </div>
                 <div class="card-body">
                     <div class="row g-3">
-                        <div class="col-md-3">
-                            <div class="small text-muted">Arquitectura</div>
-                            <div class="fw-semibold">Monolito Modular Django</div>
+                        <div class="col-6 col-md-3">
+                            <div class="text-uppercase-label">Establecimiento</div>
+                            <div class="fw-bold text-dark">Policonsultorio Arce</div>
                         </div>
-                        <div class="col-md-3">
-                            <div class="small text-muted">Zona Horaria</div>
-                            <div class="fw-semibold">America/La_Paz (Bolivia)</div>
+                        <div class="col-6 col-md-3">
+                            <div class="text-uppercase-label">Zona Horaria</div>
+                            <div class="fw-bold text-dark">America/La_Paz (Bolivia)</div>
                         </div>
-                        <div class="col-md-3">
-                            <div class="small text-muted">Frontend Offline</div>
-                            <div class="fw-semibold">Bootstrap 5 + Icons + HTMX</div>
+                        <div class="col-6 col-md-3">
+                            <div class="text-uppercase-label">Servidor / Red</div>
+                            <div class="fw-bold text-dark">Waitress + PostgreSQL 18</div>
                         </div>
-                        <div class="col-md-3">
-                            <div class="small text-muted">Autenticación</div>
-                            <div class="fw-semibold">Modelo User Personalizado</div>
+                        <div class="col-6 col-md-3">
+                            <div class="text-uppercase-label">Modo Operativo</div>
+                            <div class="fw-bold text-dark">100% Offline / LAN</div>
                         </div>
                     </div>
                 </div>

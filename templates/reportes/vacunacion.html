@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+
+{% block title %}Reportes de Vacunación — Registro de Vacunación Arce{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+
+    <!-- CABECERA PRINCIPAL -->
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2 border-bottom pb-3">
+        <div>
+            <h2 class="page-title">
+                <i class="bi bi-file-earmark-bar-graph text-primary"></i>Reportes de Vacunación
+            </h2>
+            <p class="page-subtitle">Consulta estadística institucional, distribución de registros por período y exportación de dosis.</p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <a href="{% url 'vacunacion:historial_vacunacion' %}" class="btn btn-outline-secondary btn-sm rounded-pill px-3 shadow-sm">
+                <i class="bi bi-clock-history me-1"></i>Historial por Paciente
+            </a>
+            <a href="{% url 'vacunacion:registro_diario' %}" class="btn btn-outline-primary btn-sm rounded-pill px-3 shadow-sm">
+                <i class="bi bi-journal-medical me-1"></i>Registro Diario
+            </a>
+        </div>
+    </div>
+
+    <!-- SECCIÓN DE FILTROS -->
+    {% include 'reportes/_filtros.html' %}
+
+    <!-- CONTENEDOR DE RESULTADOS DEL REPORTE -->
+    {% include 'reportes/_resultados_reporte.html' %}
+
+</div>
+
+<script>
+    function seleccionarPacienteFiltro(id, nombre) {
+        var inputId = document.getElementById('filtro-paciente-id');
+        var inputNombre = document.getElementById('filtro-paciente-nombre');
+        var contenedor = document.getElementById('resultados-busqueda-paciente-reporte');
+
+        if (inputId) inputId.value = id;
+        if (inputNombre) inputNombre.value = nombre;
+        if (contenedor) contenedor.innerHTML = '';
+    }
+
+    function limpiarPacienteFiltro() {
+        var inputId = document.getElementById('filtro-paciente-id');
+        var inputNombre = document.getElementById('filtro-paciente-nombre');
+        var contenedor = document.getElementById('resultados-busqueda-paciente-reporte');
+
+        if (inputId) inputId.value = '';
+        if (inputNombre) {
+            inputNombre.value = '';
+            inputNombre.focus();
+        }
+        if (contenedor) contenedor.innerHTML = '';
+    }
+
+    function limpiarFiltrosReporte() {
+        var form = document.getElementById('form-filtros-reporte');
+        if (!form) return;
+
+        // Resetear a hoy
+        var hoyStr = new Date().toISOString().split('T')[0];
+        document.getElementById('filtro-fecha-desde').value = hoyStr;
+        document.getElementById('filtro-fecha-hasta').value = hoyStr;
+        document.getElementById('filtro-grupo').value = '';
+        document.getElementById('filtro-intervencion').value = '';
+        document.getElementById('filtro-dosis').value = '';
+        document.getElementById('filtro-sexo').value = '';
+        limpiarPacienteFiltro();
+
+        htmx.trigger(form, 'submit');
+    }
+
+    function descargarReporte(formato) {
+        var form = document.getElementById('form-filtros-reporte');
+        if (!form) return;
+
+        var formData = new FormData(form);
+        var params = new URLSearchParams();
+
+        for (var pair of formData.entries()) {
+            if (pair[0] !== 'only_results' && pair[0] !== 'only_table' && pair[1]) {
+                params.append(pair[0], pair[1]);
+            }
+        }
+
+        var url = '/reportes/vacunacion/exportar/' + formato + '/?' + params.toString();
+        window.location.href = url;
+    }
+</script>
+{% endblock %}

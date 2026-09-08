@@ -3,99 +3,93 @@
 {% block title %}Nueva Versión Normativa — {{ grupo.nombre }}{% endblock %}
 
 {% block content %}
-<div class="container-fluid py-3">
-    <div class="row justify-content-center">
-        <div class="col-lg-8">
-            <nav aria-label="breadcrumb">
-                <ol class="breadcrumb mb-2 small">
-                    <li class="breadcrumb-item"><a href="{% url 'vacunacion:configuracion_dashboard' %}">Configuración PAI</a></li>
-                    <li class="breadcrumb-item"><a href="{% url 'vacunacion:configuracion_grupos' %}">Grupos Poblacionales</a></li>
-                    <li class="breadcrumb-item active">Nueva Versión Normativa</li>
-                </ol>
-            </nav>
+<div class="container py-3" style="max-width: 760px;">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-2 small">
+            <li class="breadcrumb-item"><a href="{% url 'vacunacion:configuracion_dashboard' %}" class="text-primary text-decoration-none">Configuración PAI</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'vacunacion:configuracion_grupos' %}" class="text-primary text-decoration-none">Grupos Poblacionales</a></li>
+            <li class="breadcrumb-item active">Nueva Versión Normativa</li>
+        </ol>
+    </nav>
 
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-white py-3">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-primary fs-6">{{ grupo.codigo }}</span>
-                        <h4 class="card-title mb-0 fw-bold text-primary">
-                            Nueva Versión Normativa para: {{ grupo.nombre }}
-                        </h4>
-                    </div>
-                </div>
-                <div class="card-body p-4">
-                    <div class="alert alert-warning py-2 small mb-4">
-                        <i class="bi bi-shield-check me-1"></i><strong>Principio de Versionado:</strong> Esta nueva definición no alterará los registros históricos de versiones anteriores. Asegúrese de que el intervalo de vigencia no se solape con versiones vigentes.
-                    </div>
-
-                    <form method="post" novalidate>
-                        {% csrf_token %}
-
-                        {% if form.non_field_errors %}
-                        <div class="alert alert-danger">
-                            {{ form.non_field_errors }}
-                        </div>
-                        {% endif %}
-
-                        <div class="mb-3">
-                            <label for="{{ form.nombre_version.id_for_label }}" class="form-label fw-semibold">Nombre / Etiqueta de Versión</label>
-                            {{ form.nombre_version }}
-                            {% if form.nombre_version.errors %}<div class="text-danger small mt-1">{{ form.nombre_version.errors }}</div>{% endif %}
-                            <small class="text-muted">Ejemplo: <code>Norma PAI 2026</code>, <code>Actualización Resolución 045/2028</code>.</small>
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="{{ form.descripcion.id_for_label }}" class="form-label fw-semibold">Descripción / Justificación Normativa</label>
-                            {{ form.descripcion }}
-                            {% if form.descripcion.errors %}<div class="text-danger small mt-1">{{ form.descripcion.errors }}</div>{% endif %}
-                        </div>
-
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-6">
-                                <label for="{{ form.edad_minima_meses.id_for_label }}" class="form-label fw-semibold">Edad Mínima (Meses Cumplidos)</label>
-                                {{ form.edad_minima_meses }}
-                                {% if form.edad_minima_meses.errors %}<div class="text-danger small mt-1">{{ form.edad_minima_meses.errors }}</div>{% endif %}
-                                <small class="text-muted">Dejar vacío si no aplica límite inferior.</small>
-                            </div>
-                            <div class="col-md-6">
-                                <label for="{{ form.edad_maxima_meses.id_for_label }}" class="form-label fw-semibold">Edad Máxima (Meses Cumplidos)</label>
-                                {{ form.edad_maxima_meses }}
-                                {% if form.edad_maxima_meses.errors %}<div class="text-danger small mt-1">{{ form.edad_maxima_meses.errors }}</div>{% endif %}
-                                <small class="text-muted">Dejar vacío si no aplica límite superior.</small>
-                            </div>
-                        </div>
-
-                        <div class="row g-3 mb-4">
-                            <div class="col-md-6">
-                                <label for="{{ form.vigente_desde.id_for_label }}" class="form-label fw-semibold">Vigente Desde *</label>
-                                {{ form.vigente_desde }}
-                                {% if form.vigente_desde.errors %}<div class="text-danger small mt-1">{{ form.vigente_desde.errors }}</div>{% endif %}
-                                <small class="text-muted">Fecha obligatoria de inicio de vigencia.</small>
-                            </div>
-                            <div class="col-md-6">
-                                <label for="{{ form.vigente_hasta.id_for_label }}" class="form-label fw-semibold">Vigente Hasta (Opcional)</label>
-                                {{ form.vigente_hasta }}
-                                {% if form.vigente_hasta.errors %}<div class="text-danger small mt-1">{{ form.vigente_hasta.errors }}</div>{% endif %}
-                                <small class="text-muted">Dejar en blanco si la vigencia es abierta/actual.</small>
-                            </div>
-                        </div>
-
-                        <div class="form-check form-switch mb-4">
-                            {{ form.activo }}
-                            <label class="form-check-label fw-semibold" for="{{ form.activo.id_for_label }}">Versión Normativa Habilitada / Activa</label>
-                        </div>
-
-                        <div class="d-flex justify-content-between pt-3 border-top">
-                            <a href="{% url 'vacunacion:configuracion_grupos' %}" class="btn btn-outline-secondary">
-                                <i class="bi bi-x-lg me-1"></i>Cancelar
-                            </a>
-                            <button type="submit" class="btn btn-success px-4">
-                                <i class="bi bi-check-circle me-1"></i>Registrar Versión Normativa
-                            </button>
-                        </div>
-                    </form>
-                </div>
+    <div class="card card-institutional">
+        <div class="card-header d-flex align-items-center gap-2">
+            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle fs-6">{{ grupo.codigo }}</span>
+            <h4 class="card-title mb-0 fw-bold text-dark">
+                Nueva Versión Normativa: {{ grupo.nombre }}
+            </h4>
+        </div>
+        <div class="card-body p-4">
+            <div class="alert alert-warning py-2 small mb-4">
+                <i class="bi bi-shield-check me-1"></i><strong>Principio de Versionado:</strong> Esta nueva definición no alterará los registros históricos de versiones anteriores. Asegúrese de que el intervalo de vigencia no se solape con versiones vigentes.
             </div>
+
+            <form method="post" novalidate>
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger">
+                    {{ form.non_field_errors }}
+                </div>
+                {% endif %}
+
+                <div class="mb-3">
+                    <label for="{{ form.nombre_version.id_for_label }}" class="form-label text-uppercase-label">Nombre / Etiqueta de Versión</label>
+                    {{ form.nombre_version }}
+                    {% if form.nombre_version.errors %}<div class="text-danger small mt-1">{{ form.nombre_version.errors }}</div>{% endif %}
+                    <small class="text-muted">Ejemplo: <code>Norma PAI 2026</code>, <code>Actualización Resolución 045/2028</code>.</small>
+                </div>
+
+                <div class="mb-3">
+                    <label for="{{ form.descripcion.id_for_label }}" class="form-label text-uppercase-label">Descripción / Justificación Normativa</label>
+                    {{ form.descripcion }}
+                    {% if form.descripcion.errors %}<div class="text-danger small mt-1">{{ form.descripcion.errors }}</div>{% endif %}
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label for="{{ form.edad_minima_meses.id_for_label }}" class="form-label text-uppercase-label">Edad Mínima (Meses Cumplidos)</label>
+                        {{ form.edad_minima_meses }}
+                        {% if form.edad_minima_meses.errors %}<div class="text-danger small mt-1">{{ form.edad_minima_meses.errors }}</div>{% endif %}
+                        <small class="text-muted">Dejar vacío si no aplica límite inferior.</small>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="{{ form.edad_maxima_meses.id_for_label }}" class="form-label text-uppercase-label">Edad Máxima (Meses Cumplidos)</label>
+                        {{ form.edad_maxima_meses }}
+                        {% if form.edad_maxima_meses.errors %}<div class="text-danger small mt-1">{{ form.edad_maxima_meses.errors }}</div>{% endif %}
+                        <small class="text-muted">Dejar vacío si no aplica límite superior.</small>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label for="{{ form.vigente_desde.id_for_label }}" class="form-label text-uppercase-label">Vigente Desde <span class="text-danger">*</span></label>
+                        {{ form.vigente_desde }}
+                        {% if form.vigente_desde.errors %}<div class="text-danger small mt-1">{{ form.vigente_desde.errors }}</div>{% endif %}
+                        <small class="text-muted">Fecha obligatoria de inicio de vigencia.</small>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="{{ form.vigente_hasta.id_for_label }}" class="form-label text-uppercase-label">Vigente Hasta (Opcional)</label>
+                        {{ form.vigente_hasta }}
+                        {% if form.vigente_hasta.errors %}<div class="text-danger small mt-1">{{ form.vigente_hasta.errors }}</div>{% endif %}
+                        <small class="text-muted">Dejar en blanco si la vigencia es abierta/actual.</small>
+                    </div>
+                </div>
+
+                <div class="form-check form-switch mb-4">
+                    {{ form.activo }}
+                    <label class="form-check-label fw-semibold text-dark" for="{{ form.activo.id_for_label }}">Versión Normativa Habilitada / Activa</label>
+                </div>
+
+                <div class="d-flex justify-content-between pt-3 border-top">
+                    <a href="{% url 'vacunacion:configuracion_grupos' %}" class="btn btn-outline-secondary px-4 rounded-pill">
+                        Cancelar
+                    </a>
+                    <button type="submit" class="btn btn-primary px-4 fw-bold rounded-pill shadow-sm">
+                        <i class="bi bi-check-circle-fill me-1"></i>Registrar Versión Normativa
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

@@ -1,23 +1,37 @@
 <nav class="navbar navbar-expand-lg app-navbar sticky-top">
-    <div class="container-fluid px-3">
-        <a class="navbar-brand" href="{% if user.is_authenticated %}{% url 'core:dashboard' %}{% else %}{% url 'accounts:login' %}{% endif %}">
-            <i class="bi bi-shield-plus text-primary fs-4"></i>
-            <span>Registro de Vacunación</span>
+    <div class="container-fluid px-2 px-md-3">
+        <!-- Botón Móvil para Sidebar -->
+        {% if user.is_authenticated %}
+        <button class="btn btn-sm btn-outline-secondary d-md-none me-2" type="button" onclick="document.querySelector('.app-sidebar').classList.toggle('show')" aria-label="Abrir menú de navegación">
+            <i class="bi bi-list fs-5"></i>
+        </button>
+        {% endif %}
+
+        <!-- Marca Institucional -->
+        <a class="navbar-brand-institutional" href="{% if user.is_authenticated %}{% url 'core:dashboard' %}{% else %}{% url 'accounts:login' %}{% endif %}">
+            <div class="brand-icon-box">
+                <i class="bi bi-shield-plus"></i>
+            </div>
+            <div>
+                <div class="brand-title">Registro de Vacunación</div>
+                <div class="brand-subtitle">Policonsultorio Arce</div>
+            </div>
         </a>
 
-        <div class="d-flex align-items-center gap-3 ms-auto">
+        <!-- Área de Usuario y Salida -->
+        <div class="d-flex align-items-center gap-2 gap-md-3 ms-auto">
             {% if user.is_authenticated %}
-                <div class="user-badge d-none d-md-inline-flex">
+                <div class="user-badge-institutional d-none d-md-inline-flex">
                     <i class="bi bi-person-circle text-primary"></i>
                     <span>{{ user.get_full_name|default:user.username }}</span>
-                    {% if user.is_staff %}
+                    {% if user.is_staff or user.is_superuser %}
                         <span class="badge bg-secondary ms-1">Admin</span>
                     {% endif %}
                 </div>
 
                 <form method="post" action="{% url 'accounts:logout' %}" class="d-inline m-0">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-outline-danger btn-sm d-flex align-items-center gap-1" title="Cerrar sesión">
+                    <button type="submit" class="btn btn-outline-danger btn-sm d-flex align-items-center gap-1" title="Cerrar sesión institucional">
                         <i class="bi bi-box-arrow-right"></i>
                         <span class="d-none d-sm-inline">Salir</span>
                     </button>
